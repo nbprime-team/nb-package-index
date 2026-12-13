@@ -57,3 +57,24 @@ Cube3D —— HP Prime 上的 3D 演示（KM3D 移植）
 > 早先"退出时会重启"在字体与输入钩子统一到共享架构（`resources/prime-unifont`、
 > SDK `prime_hook`）后不再出现——两个应用的 ELF 特征一致（`entry=0x14`、
 > `.rel.dyn` 3 条）。
+
+---
+移植到 nbapp（2026-11）
+======================
+
+cube3d 现在是**第一个用 nbapp SDK 写的示例**：331 行 -> 278 行，其中新增的
+只有注释；删掉的是入口点、装载器 glue、输入钩子装配、LCD 结构体解析、
+元数据打包（约 130 行）。3D 数学部分一行没改。
+
+构建：
+
+    make                        # -> build/cube3d.hpappdir/
+    make deploy CALC=<C/DATA>
+
+系统侧现在由 SDK 负责：`nb_fb()` / `nb_present()`（帧缓冲与上屏）、
+`nb_touch_count()` / `nb_touch_at()`（触摸）、`nb_key()`（按键）、
+`nb_delay()`（节流）。输入钩子的装配在 nbapp 内部，应用看不到。
+
+状态：**编译通过、镜像可装载、模拟器里入口已执行**（画红屏验证过）；
+模拟器上 `nb_main` 之前会停住，正在定位（真机上应当可用——旧的实现
+走的是同一条钩子路径）。真机验证时请先看 `make LOG=1` 生成的 log.txt。

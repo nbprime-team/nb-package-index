@@ -3,7 +3,7 @@
 """把 examples/<name>/<name>.hpappdir 的构建产物同步进 packages/<name>-1.0/。
 
 用法：先在各示例目录 make，然后 `python3 tools/sync_examples.py`，
-最后用 nb-pkg 重新生成哈希：`python3 -m nb_pkg hash .. --write`。
+最后用 nb-pkg 重新生成哈希：`./nb-pkg hash .. --write`。
 """
 import glob
 import os

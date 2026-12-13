@@ -35,9 +35,9 @@ payload_url = https://…   # 大载荷不入库时指向 release
 
 ```bash
 git clone https://github.com/nbprime-team/nb-pkg.git
-python3 -m nb_pkg install ../nb-package-index out     # sys + 全部入口
-python3 -m nb_pkg bundle  ../nb-package-index hello out/hello.hpappdir
-python3 -m nb_pkg verify  ../nb-package-index         # CI 同款校验
+./nb-pkg install ../nb-package-index out     # sys + 全部入口
+./nb-pkg bundle  ../nb-package-index hello out/hello.hpappdir
+./nb-pkg verify  ../nb-package-index         # CI 同款校验
 ```
 
 薄入口的 `main.py` 指向 `C:\DATA\sys\bin\<name>-<ver>\<elf>`；自包含形态的
@@ -63,3 +63,28 @@ python3 -m nb_pkg verify  ../nb-package-index         # CI 同款校验
 - 任何包都能用 `pack.py bundle` 导出为自包含 `.hpappdir`；releases 可只发这个。
 - 旧的 `staging/` 已迁入 `packages/`；`prime-code` / `prime-file-manager` 为 `kind=pyapp`，
   `prime-markdown` / `runelf` 为 `kind=app`（载荷在包内 `payload/` 或根目录）。
+
+## 命名与去重规则
+
+**1. 受 nb-pkg 管理的包一律以 `nb-` 开头。** 目录名 = `<name>-<version>`，
+`pkg.cfg` 的 `name` 必须与目录前缀一致。
+
+| 现在的名字 | 规范名 |
+|---|---|
+| `cube3d` `graph` `paint` `suika` `hello` `demo` | `nb-cube3d` `nb-graph` `nb-paint` `nb-suika` `nb-hello` `nb-demo` |
+| `keymon` `echotool` `logtool` `fwfont` `libdemo` | `nb-keymon` `nb-echotool` `nb-logtool` `nb-fwfont` `nb-libdemo` |
+| `nbcode` `runelf` `sh` | `nb-code` `nb-runelf` `nb-sh` |
+| `prime-code` `prime-file-manager` `prime-markdown` `primetex` `primetex-diag` | `nb-code` `nb-manager` `nb-markdown` `nb-tex` `nb-tex-diag` |
+| `lua` `luahr` `tcc` | `nb-lua` `nb-lua-hr` `nb-tcc` |
+
+> **迁移未做，且不能分两次做**：改名同时改动 `main.py` 里烧进去的 `APP` 名、
+> 载荷内部的文件名和 5 处 `requires`，而 `verify` 只校验哈希、发现不了这种
+> 不一致。必须一次性改完并上机验证。在那之前，**新包必须用 `nb-`**。
+
+**2. 每类应用只保留最新、最标准的一份。** 旧版本不进 `legacy/`（那里只放被推翻
+的方案），直接删除；需要历史就查包的 git 历史。
+
+| 类别 | 保留 | 已删除 |
+|---|---|---|
+| Markdown | `nb-markdown/`（源码仓库）+ `primemarkdown-upsilon-1.0`（Upsilon 形态） | `prime-markdown-0.1`（25 MB 陈旧快照，源码已分叉，无法刷新） |
+| 代码编辑器 | `nbcode-1.0` | `prime-code-0.2`（待迁移，迁移前不要同时装） |

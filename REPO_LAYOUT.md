@@ -30,6 +30,25 @@
 3. **`tools/make-icons.py`**：属于打包工具，应移入 `nb-pkg`。
 4. 以上完成后，本仓库 ≈ `packages/` + `examples/` + 文档。
 
+## 应用清单（大型/独立，记录在案）
+
+小型应用（`examples/`、`tools/`、`library-demos/`、`tests/`）走统一规范，见
+`toolchain/GUIDE.md`。下表只记**自成一体**的那些，它们的构建/输入/内存方式
+与 nbapp 规范不同，改动前先看各自 README。
+
+| 应用 | 位置 | 入口 | 输入 | 内存 | 状态 |
+|---|---|---|---|---|---|
+| nbCode 编辑器 | `nb-code/` | `nb_entry`→`nb_run` | 自带 `port/nb_input_fw.c` | 自带 arena | 可用；自带一份 SDK 副本 |
+| Lua 5.4.7 | `prime-lua/` | `plua_entry` | 自带 `port/plua_input.c` | 固件堆 | 可用 |
+| TCC 0.9.27 | `prime-tcc/` | `_start` | `hp_input_svc` | 固件堆 | 可用 |
+| 文件管理器 | `nb-manager/` | `AppMain`（外部 g1sdk） | 自带 | newlib-nano | **不可构建**：`../g1sdk` 缺失 |
+| prime-code 0.2 | `packages/prime-code-0.2/src` | `main()` | `prime_hook.o` | 静态帧缓冲 | 旧形态 |
+| sh 0.2 | `packages/sh-0.2/src` | `main()` | `prime_hook_install` | 自带 | 旧形态 |
+| prime-markdown 0.1 | `packages/prime-markdown-0.1` | `app_entry` | `prime_hook` | 固件堆 | **陈旧快照，不再刷新** |
+
+共同结论：这七个都**早于** nbapp 规范（无 `nb_main`、部分直接用固件堆）。
+新应用一律走 nbapp，不再增加这一类。
+
 ## 版本规则
 
 - 版本目录发布后**只增不改**；改动发新版本。

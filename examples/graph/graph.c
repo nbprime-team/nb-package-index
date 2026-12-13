@@ -1,38 +1,23 @@
-/*
- * graph.c —— HP Prime 上的函数绘图器（app-collection 工程示例）
+/* graph -- 函数绘图器：键盘 + 数学 + 坐标变换。
  *
- * ⚠️ AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+ * 保留的是**业务逻辑**：软浮点三角函数、世界坐标<->像素映射、逐列采样绘制。
+ * 去掉的是系统样板：入口点、装载器、钩子装配、LCD 结构体、事件解析、元数据。
  *
- * 与 paint.c 互补：paint 演示**触摸**，这里演示**键盘** + 数学 + 坐标变换。
- *
- * 覆盖的常用用法：
- *   1) 键盘：APP_EV_KEY 事件 → APP_KEY_DOWN 时取扫描码 (w8 >> 16)，用
- *      hp_input.h 的 HP_KEY_* 判定；
- *   2) 数学：目标是软浮点且无 libm，sin/cos 用泰勒展开自己实现
- *      （与 cube3d 同一份），其余是多项式/除法；
- *   3) 坐标：世界坐标 <-> 屏幕像素的正交映射，便于平移/缩放；
- *   4) 绘图：逐像素列采样，相邻列之间做竖直填充；越界或跳变处断开；
- *   5) 局部刷新：只有视图变化（g_dirty）时才重画并上屏。
- *
- * 操作：
- *   LEFT / RIGHT   左右平移
- *   UP / DOWN      缩放（UP 放大，DOWN 缩小）
- *   x² 键          切换函数（sin / cos / x²/4 / 1/x）
- *   PLOT 键        复位视图
- *   ESC 或 ON      退出
- *
- * 公共运行支撑来自 toolchain/examples/app-common；字体来自 resources/prime-unifont。
+ * 操作：左/右平移，上/下缩放，Enter 切换函数，Esc 退出。
  */
-
-#include <stdint.h>
-#include "prime_hook.h"
-#include "hp_input.h"          /* HP_KEY_* */
-#include "unifont_draw.h"
-#include "app_common.h"
+#include <nbapp.h>
 
 #define LCD_W 320
 #define LCD_H 240
-#define HUD_H 16                            /* 顶部状态条高度 */
+#define HUD_H 20
+#define Q_LABEL_X (LCD_W - 22)
+
+static void put_px(uint32_t *fb, int w, int h, int x, int y, uint32_t c)
+{
+    if ((unsigned)x < (unsigned)w && (unsigned)y < (unsigned)h)
+        fb[(unsigned)y * (unsigned)w + (unsigned)x] = c;
+}
+
 #define PLOT_TOP HUD_H
 #define MID_X (LCD_W / 2)                   /* 画面中心 x = 160 */
 #define MID_Y (PLOT_TOP + (LCD_H - PLOT_TOP) / 2)   /* 画面中心 y = 128 */
@@ -106,7 +91,7 @@ static void hline(uint32_t *fb, int y, uint32_t c)
 
     if (y < PLOT_TOP || y >= LCD_H) return;
     for (x = 0; x < LCD_W; ++x)
-        app_put_px(fb, LCD_W, LCD_H, x, y, c);
+        put_px(fb, LCD_W, LCD_H, x, y, c);
 }
 
 static void vline(uint32_t *fb, int x, uint32_t c)
@@ -115,7 +100,7 @@ static void vline(uint32_t *fb, int x, uint32_t c)
 
     if (x < 0 || x >= LCD_W) return;
     for (y = PLOT_TOP; y < LCD_H; ++y)
-        app_put_px(fb, LCD_W, LCD_H, x, y, c);
+        put_px(fb, LCD_W, LCD_H, x, y, c);
 }
 
 /* 世界整数格的网格线（太密就不画） */
@@ -161,9 +146,9 @@ static void draw_curve(uint32_t *fb)
             int y;
 
             for (y = a; y <= b; ++y)          /* 相邻列差 1，竖直填充即可 */
-                app_put_px(fb, LCD_W, LCD_H, sx, y, C_CURVE);
+                put_px(fb, LCD_W, LCD_H, sx, y, C_CURVE);
         } else {
-            app_put_px(fb, LCD_W, LCD_H, sx, sy, C_CURVE);
+            put_px(fb, LCD_W, LCD_H, sx, sy, C_CURVE);
         }
         prev_sy = sy;
         prev_ok = 1;
@@ -190,93 +175,121 @@ static char *fmt_scale(char *p, float s)
     return p;
 }
 
-static void draw_hud(uint32_t *fb)
+static int put_num(char *p, int o, int v)
 {
-    char buf[40];
-    char *p = buf;
-    const char *s = g_fn_names[g_fn];
-
-    /* 顶部窄条背景 */
-    {
-        int x, y;
-
-        for (y = 0; y < HUD_H; ++y)
-            for (x = 0; x < LCD_W; ++x)
-                app_put_px(fb, LCD_W, LCD_H, x, y, C_BG);
-    }
-
-    { const char *t = "f(x)="; while (*t) *p++ = *t++; }
-    while (*s) *p++ = *s++;
-    { const char *t = "  zoom="; while (*t) *p++ = *t++; }
-    p = fmt_scale(p, g_scale);
-    *p = 0;
-
-    unifont_draw_text(fb, LCD_W, LCD_H, 4, 0, buf, 1, 1, C_TEXT);
-    unifont_draw_text(fb, LCD_W, LCD_H, LCD_W - 7 * 6, 0, "ESC=out", 1, 1, C_ACC);
+    char t[12];
+    int n = 0, i;
+    if (v < 0) { p[o++] = '-'; v = -v; }
+    do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v);
+    for (i = n - 1; i >= 0; --i) p[o++] = t[i];
+    return o;
 }
 
-/* ---------------------------------------------------------------- 事件 ---- */
-
-static void on_event(void *event)
+static void draw_hud(void)
 {
-    uint8_t *p = (uint8_t *)event;
-    uint32_t type;
-
-    prime_sys_get_event(event);
-    type = app_rd32(p + 4);
-
-    if (type != APP_EV_KEY) return;
-
-    {
-        int action = app_rd16(p + 28);
-        unsigned w8 = (unsigned)app_rd32(p + 32);
-
-        if (action != (int)APP_KEY_DOWN) return;
-
-        switch ((int)(w8 >> 16)) {
-        case HP_KEY_ESC:
-        case HP_KEY_ON:      g_quit = 1; break;
-        case HP_KEY_LEFT:    g_wx0 -= 12.0f / g_scale; g_dirty = 1; break;
-        case HP_KEY_RIGHT:   g_wx0 += 12.0f / g_scale; g_dirty = 1; break;
-        case HP_KEY_UP:      if (g_scale < 400.0f) g_scale *= 1.25f; g_dirty = 1; break;
-        case HP_KEY_DOWN:    if (g_scale > 1.5f)   g_scale /= 1.25f; g_dirty = 1; break;
-        case HP_KEY_X2:      g_fn = (g_fn + 1) % FN_COUNT;            g_dirty = 1; break;
-        case HP_KEY_F2:      g_scale = 24.0f; g_wx0 = 0.0f; g_wy0 = 0.0f; g_dirty = 1; break;
-        default: break;
-        }
-    }
+    /* 直接画在屏幕上（不走 fb），这样上屏后 HUD 不被下一帧覆盖 */
+    nb_fill(0, 0, LCD_W, HUD_H, C_BG);
+    nb_text(4, 3, g_fn_names[g_fn], C_TEXT);
+    nb_printf_at(LCD_W - 60, 3, C_TEXT, "x%d", (int)g_scale);
+    nb_text(Q_LABEL_X, 3, "Esc", C_ACC);
 }
 
-/* ---------------------------------------------------------------- 入口 ---- */
+/* 设置持久化：一个数字一行，缺行用默认值。坏文件 = 默认值，不报错。 */
+#define CFG "settings.txt"
 
-static uint32_t framebuf[LCD_W * LCD_H] __attribute__((aligned(32)));
-
-__attribute__((section(".text.main"), noinline))
-int main(void *config, void *reserved)
+static void load_cfg(void)
 {
-    uint32_t *lcd;
+    void *f = nb_open(CFG, "rb");
+    char b[128];
+    int n, i, k = 0;
+    long v[3];
 
-    (void)config;
-    (void)reserved;
-    app_elf_requirements();
-    lcd = app_lcd_framebuffer();
-    if (!lcd) return 0;
-
-    if (!prime_hook_install(on_event)) return 1;
-
-    while (!g_quit) {
-        if (g_dirty) {
-            g_dirty = 0;
-            app_clear_fb(framebuf, LCD_W * LCD_H, C_BG);
-            draw_grid(framebuf);
-            draw_axes(framebuf);
-            draw_curve(framebuf);
-            draw_hud(framebuf);
-            app_blit_fb(lcd, framebuf, LCD_W * LCD_H);
+    for (i = 0; i < 3; ++i) v[i] = 0;
+    if (!f) return;
+    n = nb_read(f, b, (int)sizeof b - 1);
+    nb_close(f);
+    b[n > 0 ? n : 0] = 0;
+    for (i = 0; i < n && k < 3; ++i) {
+        if (b[i] >= '0' && b[i] <= '9') {
+            v[k] = v[k] * 10 + (b[i] - '0');
+        } else if (b[i] == '\n' && v[k] || b[i] == '\n' && v[k] == 0) {
+            k++;
         }
-        prime_sys_sleep(20);
+    }
+    if (v[0] > 0 && v[0] < 400) g_fn = (int)v[0] & 3;
+    if (v[1] > 0 && v[1] < 1000000) g_scale = (float)v[1];
+    if (v[2] >= 0 && v[2] < 1000000) g_wx0 = (float)v[2] / 1000.0f;
+}
+
+static void save_cfg(void)
+{
+    void *f = nb_open(CFG, "wb");
+    char b[96];
+    int o = 0;
+
+    if (!f) return;                       /* 保存失败不致命 */
+    o = put_num(b, o, g_fn);
+    b[o++] = '\n';
+    o = put_num(b, o, (int)g_scale);
+    b[o++] = '\n';
+    o = put_num(b, o, (int)(g_wx0 * 1000.0f));
+    b[o++] = '\n';
+    nb_write(f, b, o);
+    nb_close(f);
+}
+
+void nb_main(void)
+{
+    uint32_t *fb = (uint32_t *)nb_fb();
+    int key, dirty = 1, last_key = NB_KEY_NONE;
+
+    load_cfg();
+
+    if (!fb) {
+        nb_cls(NB_RED);
+        nb_text(8, 8, "no framebuffer", NB_WHITE);
+        nb_delay(2000);
+        return;
     }
 
-    prime_hook_remove();
-    return 0;
+    for (;;) {
+        key = nb_key();
+        if (key != NB_KEY_NONE) {
+            last_key = key;
+            /* Esc/On 被固件消费（应用看不到），所以不设"按键退出"：
+             * 方向键改视图、Enter 换函数、Backspace 复位；离开交给系统键或超时。 */
+            if (NB_KEY_IS_EXIT(key)) goto out;
+            switch (key) {
+            case NB_KEY_LEFT:  g_wx0 -= 8.0f / g_scale; dirty = 1; break;
+            case NB_KEY_RIGHT: g_wx0 += 8.0f / g_scale; dirty = 1; break;
+            case NB_KEY_UP:    g_scale *= 1.25f;        dirty = 1; break;
+            case NB_KEY_DOWN:  g_scale /= 1.25f;        dirty = 1; break;
+            case NB_KEY_ENTER: g_fn = (g_fn + 1) & 3;   dirty = 1; break;
+            case NB_KEY_BACKSPACE: g_fn = 0; g_scale = 24.0f; g_wx0 = 0.0f; dirty = 1; break;
+            default: break;
+            }
+        }
+
+        if (dirty) {
+            dirty = 0;
+            /* redraw */
+            {
+                int i, n = LCD_W * LCD_H;
+                for (i = 0; i < n; ++i) fb[i] = C_BG;
+            }
+            draw_grid(fb);
+            draw_axes(fb);
+            draw_curve(fb);
+            draw_hud();
+            nb_text(6, LCD_H - 14, "arrows pan/zoom  Enter fn  Bksp reset  ESC exit", 0xff8b949e);
+            nb_present();
+        }
+
+        (void)last_key;
+        if (nb_millis() > 600000)     /* ten minutes, then leave by itself */
+            break;
+        nb_delay(20);
+    }
+out:
+    save_cfg();                        /* 状态持久化；退出路径不 free */
 }

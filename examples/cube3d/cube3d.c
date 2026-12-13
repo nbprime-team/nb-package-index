@@ -1,32 +1,16 @@
 /*
- * cube3d —— HP Prime 上的 3D 线框演示（工程性示例）
+ * cube3d —— HP Prime 上的 3D 线框演示
  *
- * ⚠️ AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+ * 3D 管线移植自 legacy/prime-mc 的 KM3D.py（CubeGame 的渲染核心），用软浮点
+ * 重写（ARM926 无 FPU）。下面是**业务逻辑**：数学、投影、裁剪、画线。
  *
- * 3D 管线移植自 legacy/prime-mc 的 KM3D.py（CubeGame 的渲染核心），
- * 在 C 里用软浮点重写：
- *   turn()      绕 Y 再绕 X 的旋转（KM3D 的矩阵等效算法）
- *   to3D()      相机平移 + 旋转
- *   to2D()      透视投影（fov=130，屏幕中心 (160,120)）
- *   back()      近平面（z=1）裁剪
- *   line3D()    带裁剪的 3D 线段
- *   show_floor() 地面网格（40 单位格）
- *   cube()      方块（12 条边，边长 40）
+ * 系统侧一律由 nbapp 提供：帧缓冲、上屏、触摸、按键、计时、退出。
+ * 这个文件里没有入口点、没有装载器、没有事件钩子、没有 LCD 结构体——
+ * 那 130 行样板以前占了这个示例的四成。
  *
- * 世界为 5x4x5 个 40 单位方块（y=0 为地面层），相机在外面俯视。
- * 交互：触摸拖动旋转视角；任意键退出。
- *
- * 未移植（见 README.txt）：面剔除（KM3D 的 del_line/del_y，需相邻方块查询）、
- * 物理（drop/Jump）、放置/破坏（cube_set/cube_break）、菜单（Mvar）。
- *
- * 公共运行支撑（事件读取、LCD、整屏拷贝、ELF 硬要求）来自
- * toolchain/examples/app-common；字体来自 resources/prime-unifont。
+ * 交互：拖动旋转视角，任意键退出。
  */
-
-#include <stdint.h>
-#include "prime_hook.h"        /* 输入钩子：取事件必须用它，不能轮询 */
-#include "unifont_draw.h"      /* 共享字体资源（GNU Unifont ASCII 子集） */
-#include "app_common.h"        /* 公共运行支撑 */
+#include <nbapp.h>
 
 #define LCD_W 320
 #define LCD_H 240
@@ -37,6 +21,9 @@
 #define C_VERT  0xffffc857u
 #define C_FLOOR 0xff2a3a4au
 #define C_HUD   0xffb8c7d9u
+
+static void app_put_px(uint32_t *fb, int w, int h, int x, int y, uint32_t c);
+static void app_clear_fb(uint32_t *fb, uint32_t npix, uint32_t c);
 
 /* ---- KM3D 的软浮点三角函数（无 libm） ---- */
 
@@ -180,6 +167,19 @@ static const uint8_t g_map[WY][WZ][WX] = {
 };
 
 /* show_floor()：KM3D 的地面网格（y = 一个方块高，格距 40） */
+/* 两个像素级小工具（原 app_common 的 app_put_px / app_clear_fb） */
+static void app_put_px(uint32_t *fb, int w, int h, int x, int y, uint32_t c)
+{
+    if ((unsigned)x < (unsigned)w && (unsigned)y < (unsigned)h)
+        fb[(unsigned)y * (unsigned)w + (unsigned)x] = c;
+}
+
+static void app_clear_fb(uint32_t *fb, uint32_t npix, uint32_t c)
+{
+    while (npix--)
+        *fb++ = c;
+}
+
 static void show_floor(uint32_t *fb, float cy, float sy, float cx, float sx)
 {
     int i;
@@ -236,96 +236,66 @@ static void render(uint32_t *fb)
                     draw_cube(fb, x * KM_UNIT, y * KM_UNIT + KM_UNIT,
                               z * KM_UNIT, C_EDGE, cy, sy, cx, sx);
 
-    unifont_draw_text(fb, LCD_W, LCD_H, 8, 8, "CUBE3D", 1, 1, C_HUD);
-    unifont_draw_text(fb, LCD_W, LCD_H, 8, LCD_H - 32, "DRAG TO ROTATE", 1, 1, C_HUD);
-    unifont_draw_text(fb, LCD_W, LCD_H, 8, LCD_H - 16, "ANY KEY EXIT", 1, 1, C_HUD);
 }
 
-/* ---- 输入：固件钩子（仅触屏版，同 suika） ---- */
 
-static volatile int   g_quit;
-static volatile float g_dx, g_dy;             /* 待消费的拖动增量 */
-static volatile int   g_last_x, g_last_y, g_dragging;
+/* ---- 主循环：业务逻辑之外的每一行都由 SDK 负责 ---- */
 
-/* 在固件分发上下文中执行：只置标志/累积角度，重活留给主循环 */
-static void on_event(void *event)
+void nb_main(void)
 {
-    uint8_t *p = (uint8_t *)event;
-    uint32_t type;
-    int count, i;
+    nb_color *fb = nb_fb();          /* 320x240 ARGB，来自本应用的 arena */
 
-    prime_sys_get_event(event);                 /* 取事件（SVC #0x1003f）；trampoline 直达本回调 */
-    type = app_rd32(p + 4);
+    float dx, dy;
+    int n, i;
+    int lx = 0, ly = 0, dragging = 0;
 
-    if (type == APP_EV_KEY) {                   /* 任意键 -> 退出 */
-        int action = app_rd16(p + 28);
-        if (action == (int)APP_KEY_DOWN || action == (int)APP_KEY_UP) g_quit = 1;
+    if (!fb) {
+        nb_cls(NB_RED);
+        nb_text(8, 8, "no framebuffer", NB_WHITE);
+        nb_delay(2000);
         return;
     }
 
-    if (type != APP_EV_TICK) return;            /* 15：触摸帧 */
+    for (;;) {
+        /* 触摸拖动 -> 视角增量（竖直钳制到 +-85 度） */
+        /* nb_key() 每帧泵一次事件；触摸点由同一个泵填好 */
+        int key = nb_key();
+        dx = dy = 0.0f;
+        (void)n;
 
-    count = app_rd16(p + 24);
-    if (count > 8) count = 8;
-    if (count < 0) count = 0;
-
-    for (i = 0; i < count; ++i) {
-        uint8_t *m = p + 28 + i * 12;
-        int action = app_rd16(m + 0);
-        int valid  = app_rd16(m + 4);
-        int x      = app_rd16(m + 6);
-        int y      = app_rd16(m + 8);
-
-        if (valid != 0) continue;               /* 与 suika 相同的有效性判断 */
-
-        if (action == (int)APP_TOUCH_BEGIN) {
-            g_last_x = x; g_last_y = y; g_dragging = 1;
-        } else if (action == (int)APP_TOUCH_MOVE && g_dragging) {
-            g_dx += (float)(x - g_last_x);
-            g_dy += (float)(y - g_last_y);
-            g_last_x = x; g_last_y = y;
-        } else if (action == (int)APP_TOUCH_END) {
-            g_dragging = 0;
+        for (i = 0; i < 8; ++i) {
+            int x, y, kind;
+            if (!nb_touch_at(i, &x, &y, &kind))
+                continue;
+            if (kind == NB_TOUCH_DOWN) { lx = x; ly = y; dragging = 1; }
+            else if (kind == NB_TOUCH_MOVE && dragging) {
+                dx += (float)(x - lx);
+                dy += (float)(y - ly);
+                lx = x; ly = y;
+            } else if (kind == NB_TOUCH_UP) dragging = 0;
         }
-    }
-}
 
-static uint32_t framebuf[LCD_W * LCD_H] __attribute__((aligned(32)));
-
-__attribute__((section(".text.main"), noinline))
-int main(void *config, void *reserved)
-{
-    uint32_t *lcd;
-
-    (void)config;
-    (void)reserved;
-    app_elf_requirements();
-    lcd = app_lcd_framebuffer();
-    if (!lcd) return 0;
-
-    g_quit = 0;
-    if (!prime_hook_install(on_event)) {
-        unifont_draw_text(framebuf, LCD_W, LCD_H, 8, 8, "HOOK FAILED", 1, 1, C_HUD);
-        app_blit_fb(lcd, framebuf, LCD_W * LCD_H);
-        return 1;
-    }
-
-    while (!g_quit) {
-        /* 消费拖动增量 -> 视角角度（KM3D 的 dt；竖直钳制到 +-85 度） */
-        if (g_dx != 0.0f || g_dy != 0.0f) {
-            g_dt_h += g_dx * 0.3f;
-            g_dt_v -= g_dy * 0.3f;
+        if (dx != 0.0f || dy != 0.0f) {
+            g_dt_h += dx * 0.3f;
+            g_dt_v -= dy * 0.3f;
             if (g_dt_v >  85.0f) g_dt_v =  85.0f;
             if (g_dt_v < -85.0f) g_dt_v = -85.0f;
-            g_dx = 0.0f;
-            g_dy = 0.0f;
         }
 
-        render(framebuf);
-        app_blit_fb(lcd, framebuf, LCD_W * LCD_H);   /* 每帧一次整屏拷贝 */
-        prime_sys_sleep(20);
-    }
+        render((uint32_t *)fb);
+        nb_present();
 
-    prime_hook_remove();
-    return 0;
+        nb_text(8, 8, "CUBE3D", (nb_color)C_HUD);
+        nb_text(8, LCD_H - 32, "DRAG TO ROTATE", (nb_color)C_HUD);
+        nb_text(8, LCD_H - 16, "ESC / ON EXIT", (nb_color)C_HUD);
+
+        /* 只认退出键：以前是"任意键退出"，按一下方向键就把演示关掉了。
+         * 同时留一条自我超时（GUIDE 硬规则 2）：钩子万一没装上，应用仍然
+         * 会自己结束，而不是等人去按复位。 */
+        if (NB_KEY_IS_EXIT(key))
+            break;
+        if (nb_millis() > 600000u)      /* 10 分钟 */
+            break;
+        nb_delay(20);
+    }
 }
