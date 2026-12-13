@@ -24,8 +24,6 @@ PRIME_APP.DAT
 
 ## 固件字体接口：已尝试，暂时搁置
 
-> ⚠️ AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
-
 曾按 `g1sdk`（Project Muteki）逆向出的 SVC 表接入固件字体渲染：
 
 | 函数 | SVC |

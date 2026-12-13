@@ -5,6 +5,7 @@
 #
 # 系统侧（装载器、入口点、元数据、输入钩子、帧缓冲上屏）全部由 SDK 负责。
 APP   := cube3d
+ICON    := icon.png
 ARENA := 49152
 HOOK  := 1                # 触摸需要完整事件，因此装钩子
 SDK   ?= ../../../../toolchain

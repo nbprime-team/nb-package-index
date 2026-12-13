@@ -1,6 +1,6 @@
 # nb-package-index
 
-> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（LCD 已人工审查）**。审查清单见 `UNAUDITED.md`
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（已人工审查）**。审查清单见 `UNAUDITED.md`
 
 分发的包与小应用源码。**分发物和源码分开**：`packages/` 是能直接装进计算器的
 东西，`src/` 是构建出它们的东西。
