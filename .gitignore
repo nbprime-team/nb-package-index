@@ -20,3 +20,7 @@ resources/prime-unifont/unifont_font.h
 # staging/prime-code 仍自带一份字体源（本轮未改）
 staging/prime-code/unifont_font.c
 staging/prime-code/unifont_font.h
+build/
+*.bak
+__pycache__/
+*.o

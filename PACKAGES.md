@@ -1,65 +1,134 @@
 # 包模型（nb-package-index）
 
-> ⚠️ AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+> ⚠️ AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）
 
-本仓库以**包**为基本单位；`examples/` 仍保留 `.hpappdir` 作为教学示例。
+本仓库分两部分：**分发的包**（`packages/apps/`、`packages/libs/`）与**源码**（`src/apps/`、`src/libs/`）。
 
-## 三层
+## 两种包，没有第三种
 
-| 层 | 位置 | 谁用 | 形态 |
+| kind | 载荷 | 部署到 | 说明 |
 |---|---|---|---|
-| 核心区 | 计算器 `C:\DATA\sys\` | 所有入口共享 | `<bin|lib>/<name>-<ver>/` + `core.db` |
-| 包入口 | `C:\DATA\<name>.hpappdir\` | 包管理器 / 命令行 | 只有 `main.py` + 元数据/图标 |
-| 自包含包 | `C:\DATA\<name>.hpappdir\` | 直接拷给别人 | 入口 + payload |
-| 源 | 本仓库 `packages/<name>-<ver>/` | 开发者 | `pkg.cfg` + payload（`src/` 不发布） |
+| `app` | `payload/<name>.hpappdir/`（单个目录）：`main.py` + `<name>.nbe` + 资源。**不含库** | `C:\DATA\<name>.hpappdir\` | 应用。依赖写在 `requires` 里，部署时解析 |
+| `lib` | `payload/<name>.nbl`（单个文件） | `C:\nblibs\<name>.nbl` | 共享库。放在 **DATA 之外**——DATA 会被系统"清内存"清掉 |
+
+**payload 里只放单一产物**：应用是一个 `<name>.hpappdir/` 目录，库是一个
+`.nbl` 文件。运行时不用的东西（`deps.txt`、`src/`、说明）放在 payload 外面。
+
+**两种后缀，不再混用**：应用映像 `.nbe`（nb executable），模块 `.nbl`（nb
+library）。`.nso` 是历史后缀，装载器仍然认，但新构建不产出。
+
+**应用里不打包库**。`MODULES :=` 只用来生成 `deps.txt`（记录"需要哪个库的哪个
+版本"，从模块头读出来，不是手写）。要发私有库（只给一个应用用）时
+`BUNDLE_MODULES=1`，模块会拷进应用目录——装载器先找应用目录，所以私有库
+优先于同名共享库。
+
+旧模型（`sys/` 核心区 + 薄入口 + legacy 树 + `pyapp`/`upsilon`）已删除：那是为
+"应用是一个裸 `.elf`、模块要共享"的格式设计的；现在的应用自包含，再拆成
+"核心区 + 入口"只会把一份东西拆成两处，并让"拷一个目录就能跑"失效。
 
 ## pkg.cfg
 
 ```ini
-name = lua
+name = nb-markdown
 version = 0.1
-kind = lib            # app | tool | lib | pyapp
-abi = hpconfig        # shell | hpconfig | plua
-entry = lib/lua.elf   # app/tool 的入口（相对包根）
-lib = lib/lua.elf     # lib 的载荷
-exports = lua,plua    # lib 允许导出的符号前缀
-provides = lua        # 命令名（可被 shell 直接调用）
-requires = lua-0.1
-payload_url = https://…   # 大载荷不入库时指向 release
+kind = app               # app | lib
+payload = payload        # 载荷目录（相对包根）
+entry = nb-markdown.nbe  # app：入口映像，必须在 payload 里
+lib = nmd.nbl            # lib：模块文件，必须在 payload 里
+provides = nb-markdown
+requires = nmd-1.0       # 依赖的库，**必须带版本**，可多个（空格或逗号分隔）
+source = https://github.com/nbprime-team/nb-markdown   # 大应用指向源码仓库
+description = …
 ```
 
-- `kind=pyapp`：payload 是 MicroPython 应用（`main.py`/`*.py` + 元数据），由 Python 启动器运行；包管理器只负责存放/安装。
-- `payload_url`：仓库不放的大二进制（tcc/lua）从这里取。
+校验规则（`nb-pkg verify`）：
 
-## 生成器 `tools/pack.py`
+- `name` 小写字母/数字/连字符，`version` 为 `MAJ.MIN`；
+- `app` 载荷必须有 `main.py`，`entry` 以 `.nbe` 结尾；`lib` 的 `lib` 以 `.nbl` 结尾；
+- `requires` 的每一项必须是 `<name>-<version>`，且**能在索引里解析到**——写错
+  版本或指向不存在的库会直接报错，不会等到设备上才发现；
+- `hashes.txt` 里每个文件都必须存在且哈希相符。
+
+**依赖是显式的**：`nb-pkg deploy` 会自动把 `requires` 里的库一并装上（即使没有
+选中它），所以"只装应用"不会得到"图标在、打不开"。
+
+## 现在有什么（11 个包）
+
+**应用（6）**
+
+| 包 | 说明 |
+|---|---|
+| `nb-markdown` | Markdown 阅读器。依赖 `nmd-1.0`；源码在 `nb-markdown` 仓库（`source` 字段） |
+| `cube3d` | 3D 线框立方体，触摸拖动旋转 |
+| `graph` | 函数绘图 |
+| `paint` | 触摸绘图板 |
+| `suika` | 合成大西瓜 |
+| `keymon` | 键码标定：按几个键即可确认 `NB_KEY_*` 的实测值 |
+
+**共享库（5）**
+
+| 库 | 说明 |
+|---|---|
+| `nmd` | nmarkdown 引擎（`nb-markdown` 的依赖） |
+| `nb-freetype` | FreeType 2.14 裁剪版渲染器 |
+| `nbui` | 控件库（不含 FreeType） |
+| `nblua` | Lua 5.4.7 解释器（模块形态） |
+| `libmath` | 零重定位样板（容器与装载的最小形态） |
+
+## 生成器（`nb-pkg` 仓库）
 
 ```bash
-python3 tools/pack.py sys    packages/hello-0.1  out/sys        # 核心区 + core.db
-python3 tools/pack.py entry  packages/hello-0.1  out/hello.hpappdir  # 薄入口
-python3 tools/pack.py bundle packages/hello-0.1  out/hello.hpappdir  # 自包含
-python3 tools/pack.py verify out/sys                            # 校验 core.db
+git clone https://github.com/nbprime-team/nb-pkg.git
+cd nb-pkg
+./nb-pkg verify  ../nb-package-index              # 校验清单/哈希/载荷形态
+./nb-pkg list    ../nb-package-index
+./nb-pkg install ../nb-package-index out          # out/apps/*.hpappdir + out/nblibs/*.nbl
+./nb-pkg bundle  ../nb-package-index nmd out/nmd.nbl
+./nb-pkg deploy  ../nb-package-index --all        # 写到计算器盘
+./nb-pkg status  ../nb-package-index
 ```
 
-薄入口的 `main.py` 指向 `C:\DATA\sys\bin\<name>-<ver>\<elf>`；自包含形态的
-`main.py` 指向同目录的 ELF。两者都复用 `packages/sh-0.2/main.py` 的加载器，
-所以入口行为与终端一致。
+## 安装 / 更新 / 卸载
 
-## 安装 / 更新 / 回滚 / 卸载
+部署是**整目录替换**，不是逐文件合并：
 
-1. 解包到 `sys\.staging\<name>-<ver>\`，逐文件校验；
-2. 复制到 `sys\<bin|lib>\<name>-<ver>\`；
-3. 写 `core.db`（写临时文件后整体覆盖，失败回滚）；
-4. 生成/更新入口壳；
-5. 删除 staging（启动时清理残留）。
+1. 先落到 `<DATA>\.nb-pkg-staging\`；
+2. 库先搬（应用可能依赖它）：`<DATA>\nblibs\<name>.nbl`；
+3. 应用整目录替换：`<DATA>\<name>.hpappdir\`（先删旧目录，避免残留旧文件）；
+4. 删 staging。
 
-- **更新**：新旧版本目录并存，改 `core.db` 指针即可；保留上一版用于回滚。
-- **回滚**：把 `core.db` 指回旧版本，重启入口。
-- **卸载**：删入口 → 引用计数减一 → 为 0 才删核心目录。
-- **没有 `rename`**：所有"原子"都靠"临时文件 + 校验 + 覆盖 + 启动清理"模拟。
+- **更新**：换版本 = 重发同名目录；`nb-pkg.txt` 记录 name/version，`status` 据此判断。
+- **卸载**：删 `<name>.hpappdir` 或 `nblibs\<name>.nbl` 即可，没有注册表要改。
+- **为什么整目录替换**：`.hpappdir` 少一个文件在设备上就是"图标在、打不开"；
+  合并式更新会留下上一版的旧模块，而旧模块可能和新应用版本不匹配。
 
 ## 兼容性
 
-- `examples/` 不动，仍然是可以直接拷进计算器的 `.hpappdir`。
-- 任何包都能用 `pack.py bundle` 导出为自包含 `.hpappdir`；releases 可只发这个。
-- 旧的 `staging/` 已迁入 `packages/`；`prime-code` / `prime-file-manager` 为 `kind=pyapp`，
-  `prime-markdown` / `runelf` 为 `kind=app`（载荷在包内 `payload/` 或根目录）。
+- `src/apps/` 下的源码目录保留，可直接 `make` 出 `.hpappdir`；
+  包里的载荷就是从这些构建产物复制来的。
+- 包管理器不再区分"核心区/入口"：一个应用就是一个目录，库在 `C:\nblibs`。
+- **小应用**（`cube3d`/`graph`/`paint`/`suika`/`keymon`）源码就在本仓库的
+  `src/apps/` 下，包直接放这里；**大应用**（`nb-markdown` 等）源码在
+  独立仓库，包里用 `source = <仓库地址>` 指过去，索引里只放载荷。
+- **远端载荷**：包可以只放清单，`payload_url` 指向 zip；`nb-pkg fetch` 下载后用
+  `hashes.txt` 校验。也可以不写 `payload_url`，改用索引根的 `base.txt`
+  （一行前缀），地址按 `<base>/<name>-<version>.zip` 拼出来。
+## 命名与去重规则
+
+**1. 受 nb-pkg 管理的包一律以 `nb-` 开头。** 目录名 = `<name>-<version>`，
+`pkg.cfg` 的 `name` 必须与目录前缀一致。
+
+| 现状 | 规范名 |
+|---|---|
+| `cube3d` `graph` `paint` `suika` `keymon` | `nb-cube3d` `nb-graph` `nb-paint` `nb-suika` `nb-keymon` |
+| `nmd` `nb-freetype` `nbui` `nblua` `libmath` | `nb-nmd` `nb-freetype` `nb-nbui` `nb-lua` `nb-libmath` |
+
+> **迁移未做**：改名会同时改动 `main.py` 里烧进去的 `APP` 名、载荷内部的文件名
+> 和 `requires`，而 `verify` 只校验哈希、发现不了这种不一致。必须一次性改完并
+> 上机验证。在那之前，**新包必须用 `nb-`**。
+
+**2. 每类应用只保留最新、最标准的一份。** 旧版本不进 `legacy/`（那里只放
+未移植的候选应用），直接删除；需要历史就查包的 git 历史。
+
+包里的载荷必须能由本仓库的源码或 `source` 指向的仓库重新构建出来；构建不出来
+的包不要留在索引里。
