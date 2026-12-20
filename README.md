@@ -9,10 +9,11 @@
 
 | 路径 | 是什么 |
 |---|---|
-| `packages/apps/` | 应用包：`<name>-<ver>/payload/<name>.hpappdir/` |
-| `packages/libs/` | 库包：`<name>-<ver>/payload/<name>.nbl` |
+| `packages/apps/<name>/<version>/` | 应用包：`payload/<name>.hpappdir/` |
+| `packages/libs/<name>/<version>/` | 库包：`payload/<name>.nbl` |
+| `packages/res/<name>/<version>/` | 资源包：原生格式文件（字体、图像、数据） |
 | `src/apps/` | 小应用源码，每个目录 `make` 出一个 `.hpappdir` |
-| `src/libs/` | 库源码（目前为空：模块源码都在各自仓库） |
+| `src/libs/` | 库源码（`superchinese`：拼音输入法引擎） |
 | `scripts/` | 索引维护脚本（图标、示例同步） |
 | `experiments/` | 不稳定实验，**不要装** |
 | `resources/` | 运行时资源（如 Prime Sans 参考副本） |
@@ -34,13 +35,24 @@
 | `nb-freetype` | 1.0 | — | FreeType 渲染器（库） |
 | `nbui` | 1.0 | — | 控件库（库） |
 | `nblua` | 1.0 | — | Lua 5.4.7 解释器（库） |
+| `nbfont` | 1.0 | `nb-freetype-1.0` | 统一字体服务（库） |
+| `nbtcc` | 1.0 | — | TCC 0.9.28 编译器（库） |
 | `libmath` | 0.1 | — | 零重定位样板（库） |
+| `prime-sans` | 1.0 | — | Prime Sans 字体（资源，`C:\nbres\`） |
+| `sc-dict` | 1.0 | — | SuperChinese 词典（资源） |
+| `sc-font` | 1.0 | — | SuperChinese 字形表（资源） |
+| `tcc-rt` | 1.0 | — | TCC 运行时目标文件（资源） |
+| `superchinese` | 1.0 | — | 拼音输入法引擎（库） |
+| `scdemo` | 1.0 | `superchinese-1.0`, `sc-dict-1.0` | 拼音输入法库的示例入口 |
+| `scgui` | 1.0 | `superchinese-1.0`, `sc-dict-1.0`, `sc-font-1.0`, `nbfont-1.0` | 拼音输入法 GUI（触摸） |
+| `tccdemo` | 1.0 | `nbtcc-1.0`, `tcc-rt-1.0` | TCC 演示（编译并执行） |
+| `luademo` | 1.0 | `nblua-1.0` | Lua 演示（写脚本并运行） |
 
 ## 从源码到包
 
 ```bash
 cd src/apps/cube3d && make            # -> build/cube3d.hpappdir/
-# 复制到 packages/apps/cube3d-1.0/payload/cube3d.hpappdir/
+# 复制到 packages/apps/cube3d/1.0/payload/cube3d.hpappdir/
 cd ../../.. && ../nb-pkg/nb-pkg hash . --write     # 重算哈希
 ../nb-pkg/nb-pkg verify .                          # 校验
 ```
@@ -51,5 +63,5 @@ cd ../../.. && ../nb-pkg/nb-pkg hash . --write     # 重算哈希
 ../nb-pkg/nb-pkg deploy . nb-markdown     # 自动带上 nmd
 ```
 
-应用 → `C:\DATA\<name>.hpappdir\`；库 → `C:\nblibs\<name>.nbl`（DATA 之外，
-系统"清内存"不会删）。
+应用 → `C:\DATA\<name>.hpappdir\`；库 → `C:\nblibs\<name>\<version>\`；资源 →
+`C:\nbres\<name>\<version>\`（后两者在 DATA 之外，系统"清内存"不会删）。
