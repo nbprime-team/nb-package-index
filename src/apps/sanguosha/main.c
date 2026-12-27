@@ -117,9 +117,16 @@ static void blit_image(int x0, int y0, const unsigned char *d, int len)
 			for (x = 0; x < (int)w; x++) {
 				unsigned v = (unsigned)row[2 * x] |
 					     ((unsigned)row[2 * x + 1] << 8);
-				unsigned r = ((v >> 11) & 31) * 255 / 31;
-				unsigned g = ((v >> 5) & 63) * 255 / 63;
-				unsigned b = (v & 31) * 255 / 31;
+				unsigned r, g, b;
+
+				/* TI 的 16 位像素是 **ARGB1555**：bit15 = 不透明，
+				 * 其余 5-5-5。按 RGB565 解就是一片彩色杂点（bit15=0
+				 * 的透明底会被当成浅蓝）。 */
+				if (!(v & 0x8000u))
+					continue;
+				r = ((v >> 10) & 31) * 255 / 31;
+				g = ((v >> 5) & 31) * 255 / 31;
+				b = (v & 31) * 255 / 31;
 
 				if (x0 + x < 0 || x0 + x >= nb_screen_w())
 					continue;
