@@ -136,7 +136,10 @@ static int ensure_ft(void)
         return -1;
     }
     {
-        nbft_mem mem;
+        /* STATIC: nbfreetype_bind stores the POINTER (S.mem = mem), not
+         * a copy -- a stack local here dangles on return and the next call
+         * jumps through a dead callback (SIGILL). */
+        static nbft_mem mem;
         mem.alloc = g_h->alloc;
         mem.free = g_h->free;
         mem.open = g_h->open;
