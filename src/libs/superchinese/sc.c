@@ -410,6 +410,7 @@ void sc_close(void)
 
 #define SC_SEG_PREFIX	6	/* 简拼段：基础罚分 */
 #define SC_LEN_BONUS	5	/* 每多一个字减 5 分（长词优先） */
+#define SC_WORD_BONUS	6	/* 词（>=2 音节）整体再减 6：打完整音节时词排在单字前面 */
 #define SC_LEARN_BOUND	(-8)	/* 命中用户的分词边界 */
 #define SC_LEARN_TEXT	(-16)	/* 命中用户选过的词 */
 #define SC_USER_WORD	(-32)	/* 用户词库 */
@@ -853,6 +854,7 @@ int sc_query_ctx(const char *pinyin, const sc_ctx *ctx, sc_hit *out, int max)
 							       phys * (unsigned)k +
 							       (unsigned)ci);
 					ec = rank_cost((int)cnt)
+					     - SC_WORD_BONUS
 					     - SC_LEN_BONUS * (k - 1)
 					     + (miss ? SC_SEG_PREFIX + miss : 0);
 					sc = cost[i] + ec

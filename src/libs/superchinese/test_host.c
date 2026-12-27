@@ -95,7 +95,8 @@ static void run_checks(void)
         int q = find_hit(out, n, "下");
         check("xian: 下 (xia) 也在（第三种切分）", q >= 0 && out[q].consumed == 3);
     }
-    check("xian: 两个切分按同一分数排序（现 排第一）", n > 0 && hit_is(&out[0], "现"));
+    check("xian: 两种切分在同一张表里排序（西安 第 1、现 第 2）",
+          n > 1 && hit_is(&out[0], "西安") && hit_is(&out[1], "现"));
     check("xian: 候选按 score 升序", n > 1 && out[0].score <= out[1].score && out[1].score <= out[2].score);
 
     /* 强制边界：xi'an 只剩 西安，没有 现 */
@@ -143,26 +144,31 @@ static void run_checks(void)
     /* ---- 学习用户输入模式 ---- */
     ctx.flags = 0;
     n = sc_query_ctx("xian", &ctx, out, 64);
-    p = find_hit(out, n, "西安");
-    check("学习前: 西安 不在第一", p > 0);
-    sc_commit(&ctx, "xian", 4, 2u, "西安");
-    ctx.flags = SC_F_LEARN;
-    n = sc_query_ctx("xian", &ctx, out, 64);
-    check("学习后: 西安 排第一", n > 0 && hit_is(&out[0], "西安"));
-    check("学习后: 西安 分数比 现 低", n > 0 && out[0].score < out[1].score);
-    ctx.flags = 0;
-    n = sc_query_ctx("xian", &ctx, out, 64);
-    check("不开 SC_F_LEARN: 学习不影响排序", n > 0 && !hit_is(&out[0], "西安"));
-    {
-        unsigned c0 = learn[0].count;
-        sc_commit(&ctx, "xian", 4, 2u, "西安");
-        check("重复选择: 计数增加", learn[0].count == c0 + 1);
-    }
-    /* 学切分：学一次 现 (bound 0) 之后，学到的边界也生效 */
+    check("学习前: 西安 第 1（词优先）、现 第 2", n > 1 && hit_is(&out[0], "西安") && hit_is(&out[1], "现"));
+    /* 用户这次选了单字「现」（切分边界 = 0） */
     sc_commit(&ctx, "xian", 4, 0u, "现");
     ctx.flags = SC_F_LEARN;
     n = sc_query_ctx("xian", &ctx, out, 64);
-    check("学过的 现 也排第一", n > 0 && hit_is(&out[0], "现"));
+    check("学过之后: 现 排第一", n > 0 && hit_is(&out[0], "现"));
+    check("学过之后: 现 分数比 西安 低", n > 1 && out[0].score < out[1].score);
+    ctx.flags = 0;
+    n = sc_query_ctx("xian", &ctx, out, 64);
+    check("不开 SC_F_LEARN: 学习不影响排序", n > 0 && hit_is(&out[0], "西安"));
+    {
+        unsigned c0 = learn[0].count;
+        sc_commit(&ctx, "xian", 4, 0u, "现");
+        check("重复选择: 计数增加", learn[0].count == c0 + 1);
+    }
+    /* 另一个例子：shijian 里 实践 本来第 2，学过之后变第 1 */
+    ctx.flags = 0;
+    n = sc_query_ctx("shijian", &ctx, out, 64);
+    p = find_hit(out, n, "实践");
+    check("shijian: 时间 第 1、实践 第 2", n > 1 && hit_is(&out[0], "时间") && p == 1);
+    if (p >= 0)
+        sc_commit(&ctx, "shijian", out[p].consumed, out[p].bound, "实践");
+    ctx.flags = SC_F_LEARN;
+    n = sc_query_ctx("shijian", &ctx, out, 64);
+    check("学过之后: 实践 排第一", n > 0 && hit_is(&out[0], "实践"));
 
     /* ---- 用户词库 ---- */
     ctx.flags = 0;
