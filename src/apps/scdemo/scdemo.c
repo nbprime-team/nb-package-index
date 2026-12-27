@@ -6,6 +6,7 @@
  *    lengths to result.txt, plus a 1000-query timing loop (markers m0/m1).
  */
 #include <nbapp.h>
+#include <nbapp_diag.h>
 #include "sc.h"
 
 #define LOOPS 1000

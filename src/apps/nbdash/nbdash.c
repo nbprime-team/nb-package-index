@@ -15,6 +15,7 @@
  * The dashboard animates for a few seconds and then leaves by itself.
  */
 #include <nbapp.h>
+#include <nbapp_diag.h>
 #include "nbfreetype.h"
 #include "nbui.h"
 

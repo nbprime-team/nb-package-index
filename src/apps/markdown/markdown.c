@@ -7,6 +7,7 @@
  * 文档来源：优先 C:\DATA\doc.md；没有就用内置示例。方向键滚动，Esc/ON 退出。
  */
 #include <nbapp.h>
+#include <nbapp_diag.h>
 #include <string.h>
 #include "nbfreetype.h"
 

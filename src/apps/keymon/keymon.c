@@ -11,6 +11,7 @@
  * 操作：任意键查看；Esc 退出；20 秒自我超时（绝不留下需要重启的机器）。
  */
 #include <nbapp.h>
+#include <nbapp_diag.h>
 
 #define LIMIT_MS 20000
 
