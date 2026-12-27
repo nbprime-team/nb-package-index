@@ -9,7 +9,8 @@
 # (toolchain/abi/superchinese.json).
 
 MODULE  := superchinese
-ENTRIES := sc_version sc_open sc_close sc_query sc_error
+ENTRIES := sc_version sc_open sc_close sc_query sc_error sc_query_ctx sc_commit sc_predict sc_user_add sc_user_del
+API_VERSION := 0x10001
 SRCS    := sc.c
 
 include ../../../../toolchain/templates/module.mk
