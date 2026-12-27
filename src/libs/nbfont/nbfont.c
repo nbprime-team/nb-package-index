@@ -146,7 +146,7 @@ static int ensure_ft(void)
         mem.read = g_h->read;
         mem.seek = g_h->seek;
         mem.close = g_h->close;
-        if (g_ft.bind(&mem, 512u * 1024u) != 0) {
+        if (g_ft.bind(&mem, 1024u * 1024u) != 0) {
             g_h->lib_close(lib);
             return -1;
         }
