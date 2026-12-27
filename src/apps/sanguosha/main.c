@@ -131,6 +131,8 @@ static void blit_image(int x0, int y0, const unsigned char *d, int len)
 }
 
 static int g_dirty = 1;
+static int g_auto;			/* auto.txt 在：每 0.7s 调一次 __auto() */
+static uint32_t g_auto_last;
 static unsigned g_text_calls, g_fill_calls;
 
 static int g_timer_ms;
@@ -206,6 +208,10 @@ static int host_cb(const char *name, int n, const double *a, const char *s,
 		void *face = font_face();
 
 		num_out(out, cap, face && s ? p_nf_measure(face, s) : 0);
+		return 0;
+	}
+	if (name[0] == 'n') {					/* note: 调试日志 */
+		nb_logf("sgs: %s", s ? s : "");
 		return 0;
 	}
 	if (name[0] == 's') {					/* setfont */
@@ -409,8 +415,8 @@ void nb_main(void)
 					int got = nb_read(af, ab, asz);
 
 					ab[got] = 0;
-					nb_logf("sgs: auto.txt = %s", ab);
 					run_snip(ab);
+					g_auto = 1;
 					nb_free(ab);
 				}
 			}
@@ -470,6 +476,11 @@ void nb_main(void)
 					(void)s2;
 				}
 			}
+		}
+		/* 自动脚本（模拟器里没有输入钩子时的按键注入） */
+		if (g_auto && nb_millis() - g_auto_last >= 700) {
+			g_auto_last = nb_millis();
+			run_snip("if __auto then __auto() end");
 		}
 		/* 定时器 */
 		if (g_timer_ms > 0 && nb_millis() - g_timer_last >= (uint32_t)g_timer_ms) {

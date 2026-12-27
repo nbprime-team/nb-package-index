@@ -37,7 +37,7 @@ function gc:getStringHeight(s) return 12 end
 function gc:drawRect(x, y, w, h) host("rect", x, y, w, h, rgb()) end
 function gc:fillRect(x, y, w, h) host("fill", x, y, w, h, rgb()) end
 function gc:drawLine(x1, y1, x2, y2) host("line", x1, y1, x2, y2, rgb()) end
-function gc:drawImage(img, x, y) host("drawimg", x, y, 0, img) end
+function gc:drawImage(img, x, y) host("drawimg", x, y, 0, img.data or img) end
 function gc:fillPolygon(p) end
 function gc:fillPolyLine(p) end
 function gc:drawPolyLine(p) end
