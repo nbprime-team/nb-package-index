@@ -57,6 +57,19 @@ cd ../../.. && ../nb-pkg/nb-pkg hash . --write     # 重算哈希
 ../nb-pkg/nb-pkg verify .                          # 校验
 ```
 
+源码在**别的仓库**里的应用（如 nbcode）用 `scripts/sync_payload.py`，一步完成
+"构建 → 整目录替换 payload → 重算哈希 → 校验"：
+
+```bash
+python3 scripts/sync_payload.py            # 默认 nbcode：从 ../nb-code/build 同步
+python3 scripts/sync_payload.py --check    # 只比较不写（CI / 提交前用，不一致则退出 1）
+python3 scripts/sync_payload.py <name> <ver> <src_dir> [appdir]   # 其它应用
+```
+
+`../toolchain/tools/nb pkg-check` 会把 `--check` 跑在索引里的所有应用上，再跑
+`nb-pkg verify`。**提交源码改动后、部署前先跑它**：`verify` 0 error 只说明索引
+没被改坏，不说明索引 == 源码。
+
 ## 部署
 
 ```bash
