@@ -313,7 +313,7 @@ static void term_run(char *line)
 			t_copy(opath, sizeof opath, path);
 			n = t_strlen(opath);
 			while (n > 0 && opath[n - 1] != '.') n--;
-			if (n > 0) t_copy(opath + n - 1, 8, "elf");
+			if (n > 0) t_copy(opath + n - 1, 8, ".elf");
 			else t_append(opath, sizeof opath, ".elf");
 		}
 		rc = g_h->tcc ? g_h->tcc(g_h->ctx, path, opath, entry, out, sizeof out) : -1;
