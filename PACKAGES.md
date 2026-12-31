@@ -41,6 +41,7 @@ library）。`.nso` 是历史后缀，装载器仍然认，但新构建不产出
 name = nb-markdown
 version = 0.1
 kind = app               # app | lib | res
+license = MIT            # **必填**：原创 MIT；移植/嵌入资源见 LICENSE-POLICY.md
 payload = payload        # 载荷目录（相对包根）
 entry = nb-markdown.nbe  # app：入口映像，必须在 payload 里
 lib = nmd.nbl            # lib：模块文件，必须在 payload 里
@@ -58,6 +59,8 @@ description = …
 - 目录名必须就是 `<name>/<version>/`（与清单一致）；
 - `requires` 的每一项必须是 `<name>-<version>`，且**能在索引里解析到**（同 major、
   minor ≥ required 的版本存在）——写错版本或指向不存在的库会直接报错；
+- `license` 必填，逗号分隔，token 必须在白名单里（见 `LICENSE-POLICY.md`：
+  原创 MIT；移植作品用兼容许可证；Unifont 等嵌入资源用其专用许可证）；
 - `hashes.txt` 里每个文件都必须存在且哈希相符。
 
 **依赖是显式的**：`nb-pkg deploy` 会自动把 `requires` 里的库/资源一并装上（即使
