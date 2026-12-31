@@ -12,7 +12,7 @@ import ustruct as struct
 
 APP     = "nbcode"
 IMAGE   = "nbcode.nbe"
-ARENA   = 2097152
+ARENA   = 1572864
 
 # Firmware layout comes from sdk/include/hp_fwtable.h at build time -- the
 # numbers are not typed here, so there is one source of truth for the SDK, the
