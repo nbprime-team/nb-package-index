@@ -2,17 +2,26 @@
 
 > ⚠️ AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）
 
-本仓库分两部分：**分发的包**（`packages/apps/`、`packages/libs/`）与**源码**（`src/apps/`、`src/libs/`）。
+本仓库分两部分：**分发的包**（`packages/`）与**源码**（`src/`）。
 
-## 两种包，没有第三种
+包目录的形状就是设备上的寻址单位：`packages/<kind>/<name>/<version>/`。
+
+## 三种包
 
 | kind | 载荷 | 部署到 | 说明 |
 |---|---|---|---|
 | `app` | `payload/<name>.hpappdir/`（单个目录）：`main.py` + `<name>.nbe` + 资源。**不含库** | `C:\DATA\<name>.hpappdir\` | 应用。依赖写在 `requires` 里，部署时解析 |
-| `lib` | `payload/<name>.nbl`（单个文件） | `C:\nblibs\<name>.nbl` | 共享库。放在 **DATA 之外**——DATA 会被系统"清内存"清掉 |
+| `lib` | `payload/<name>.nbl`（可带私有文件） | `C:\nblibs\<name>\<version>\` | 共享库。放在 **DATA 之外**——DATA 会被系统"清内存"清掉 |
+| `res` | 原生格式的资源文件（字体、图像、数据） | `C:\nbres\<name>\<version>\` | 共享资源。格式不重编码，由读它的库按内容嗅探 |
 
 **payload 里只放单一产物**：应用是一个 `<name>.hpappdir/` 目录，库是一个
-`.nbl` 文件。运行时不用的东西（`deps.txt`、`src/`、说明）放在 payload 外面。
+`.nbl` 文件，资源是原文件。运行时不用的东西（`deps.txt`、`src/`、说明）放在
+payload 外面。
+
+**版本可共存**：`<name>/<version>/` 是设备上的目录形状，同一库的 1.0 与 1.2
+可以并存。调用方写 `requires = nmd-1.0`，语义是"同 major、minor ≥ 1.0 的最高
+版本"（模糊匹配）；装好的版本列表由部署工具写在 `<name>/versions`，装载器读它
+来选，不需要枚举目录。
 
 **两种后缀，不再混用**：应用映像 `.nbe`（nb executable），模块 `.nbl`（nb
 library）。`.nso` 是历史后缀，装载器仍然认，但新构建不产出。
@@ -31,7 +40,7 @@ library）。`.nso` 是历史后缀，装载器仍然认，但新构建不产出
 ```ini
 name = nb-markdown
 version = 0.1
-kind = app               # app | lib
+kind = app               # app | lib | res
 payload = payload        # 载荷目录（相对包根）
 entry = nb-markdown.nbe  # app：入口映像，必须在 payload 里
 lib = nmd.nbl            # lib：模块文件，必须在 payload 里
@@ -44,17 +53,19 @@ description = …
 校验规则（`nb-pkg verify`）：
 
 - `name` 小写字母/数字/连字符，`version` 为 `MAJ.MIN`；
-- `app` 载荷必须有 `main.py`，`entry` 以 `.nbe` 结尾；`lib` 的 `lib` 以 `.nbl` 结尾；
-- `requires` 的每一项必须是 `<name>-<version>`，且**能在索引里解析到**——写错
-  版本或指向不存在的库会直接报错，不会等到设备上才发现；
+- `app` 载荷必须有 `main.py`，`entry` 以 `.nbe` 结尾；`lib` 的 `lib` 以 `.nbl`
+  结尾；`res` 的 `payload/` 非空；
+- 目录名必须就是 `<name>/<version>/`（与清单一致）；
+- `requires` 的每一项必须是 `<name>-<version>`，且**能在索引里解析到**（同 major、
+  minor ≥ required 的版本存在）——写错版本或指向不存在的库会直接报错；
 - `hashes.txt` 里每个文件都必须存在且哈希相符。
 
-**依赖是显式的**：`nb-pkg deploy` 会自动把 `requires` 里的库一并装上（即使没有
-选中它），所以"只装应用"不会得到"图标在、打不开"。
+**依赖是显式的**：`nb-pkg deploy` 会自动把 `requires` 里的库/资源一并装上（即使
+没有选中它），所以"只装应用"不会得到"图标在、打不开"。
 
-## 现在有什么（11 个包）
+## 现在有什么（22 个包）
 
-**应用（6）**
+**应用（10）**
 
 | 包 | 说明 |
 |---|---|
@@ -64,16 +75,32 @@ description = …
 | `paint` | 触摸绘图板 |
 | `suika` | 合成大西瓜 |
 | `keymon` | 键码标定：按几个键即可确认 `NB_KEY_*` 的实测值 |
+| `scdemo` | 拼音输入法库的示例入口：依赖 `superchinese-1.0` 与 `sc-dict-1.0` |
+| `scgui` | 拼音输入法 GUI（原版触摸输入逻辑：虚拟键盘/候选/输入框/下拉/符号面板） |
+| `tccdemo` | TCC 演示：编译 C 程序并链接运行时，然后装载执行 |
+| `luademo` | Lua 演示：写脚本文件并运行，显示脚本输出 |
 
-**共享库（5）**
+**共享资源（4）**
+
+| 包 | 说明 |
+|---|---|
+| `prime-sans` | Prime Sans 字体（Regular/Bold/Mono，从固件提取的 TrueType）。部署到 `C:\nbres\prime-sans\1.0\` |
+| `sc-dict` | SuperChinese 词典（`dict.bin` v1.0.2，222 KB）。部署到 `C:\nbres\sc-dict\1.0\` |
+| `sc-font` | SuperChinese 字形表（unifont 16x16 点阵，5909 字，236 KB） |
+| `tcc-rt` | TCC 编译程序的运行时目标文件（rt_core/rt_svc/rt_aeabi/rt_math） |
+
+**共享库（8）**
 
 | 库 | 说明 |
 |---|---|
 | `nmd` | nmarkdown 引擎（`nb-markdown` 的依赖） |
 | `nb-freetype` | FreeType 2.14 裁剪版渲染器 |
+| `nbfont` | 统一字体服务：同一接口服务 SCF1 点阵与 TTF（TTF 走 nb-freetype） |
 | `nbui` | 控件库（不含 FreeType） |
 | `nblua` | Lua 5.4.7 解释器（模块形态） |
+| `nbtcc` | TCC 0.9.28 编译器（模块形态）：`compile()` 把 C 源码编译为 ELF |
 | `libmath` | 零重定位样板（容器与装载的最小形态） |
+| `superchinese` | SuperChinese 拼音输入法引擎（模块形态）：`sc_query()` 返回候选与消费长度 |
 
 ## 生成器（`nb-pkg` 仓库）
 

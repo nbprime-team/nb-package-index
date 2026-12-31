@@ -20,6 +20,7 @@
  * The program leaves by itself after fixing the numbers in the log.
  */
 #include <nbapp.h>
+#include <nbapp_diag.h>
 #include "nbfreetype.h"
 
 #define ARM_FIR  "A:\\programs\\misc\\armfir.dat"
