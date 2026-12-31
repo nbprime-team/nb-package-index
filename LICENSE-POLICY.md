@@ -18,8 +18,13 @@
    | Lua 5.4、openlibm（`nblua`） | MIT |
    | md4c、HarfBuzz（`nmd`） | MIT / Old MIT |
 
-   **GPL 代码不进 MIT 仓库**：三国杀（GPLv3）单独仓库 `nb-sanguosha`，
-   不放进 `nb-package-index`（MIT）。
+   **GPL 代码不进 MIT 仓库**：三国杀（GPLv3）单独仓库 `nb-sanguosha`。
+   它在索引里**只以链接形式出现**：`packages/apps/sanguosha/1.0/` 只有
+   `pkg.cfg`（`license = GPL-3.0`）+ `hashes.txt`，**没有本地 `payload/`**，
+   `payload_url` 指向 `nb-sanguosha` 的 GitHub Releases 资产。`nb-pkg deploy . sanguosha`
+   会从那里下载、按 `hashes.txt` 校验后安装；索引仓库本身不分发任何 GPL 内容。
+   这个规则对所有"许可证与 MIT 不兼容"的包一样适用：**清单 + 哈希在索引，载荷在
+   它自己的仓库的 release**。
 
 3. **嵌入资源 → 用其专用许可证。**
    Unifont 之类的资源不能只写 MIT，要写它们自己的：

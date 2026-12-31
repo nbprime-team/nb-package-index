@@ -143,6 +143,27 @@ cd nb-pkg
 - **远端载荷**：包可以只放清单，`payload_url` 指向 zip；`nb-pkg fetch` 下载后用
   `hashes.txt` 校验。也可以不写 `payload_url`，改用索引根的 `base.txt`
   （一行前缀），地址按 `<base>/<name>-<version>.zip` 拼出来。
+
+### 大应用与远端载荷（`payload_url`）
+
+"所有应用都必须能包管理安装"，包括两类不能/不宜把载荷放在本索引里的包：
+
+| 类型 | 例 | 索引里有什么 | 安装时发生什么 |
+|---|---|---|---|
+| **许可证不兼容**（GPL 等） | `sanguosha`（GPL-3.0） | `pkg.cfg`（`license = GPL-3.0`、`payload_url`）+ `hashes.txt`，**无 `payload/`** | `nb-pkg deploy . sanguosha` → 从 `payload_url` 下载 zip → 解到 `~/.cache/nb-pkg/payloads/sanguosha-1.0/` → 逐文件比 `hashes.txt` → 当普通 app 装上（连同 `requires` 的依赖） |
+| **大型独立仓库应用** | `nbcode`、`nb-markdown` | 本地 `payload/`（与源码仓库 `build/` 逐字节一致，`nb pkg-check` 守着）**+** `pkg.cfg` 里注明 release 资产地址 | 默认走本地 `payload/`（离线可装）。源码仓库发 release 并上传 `<name>-<ver>.zip` 后，在 `pkg.cfg` 加 `payload_url`，`nb-pkg fetch` 就能从 release 取同一份构建 |
+
+规则：
+
+- `payload_url` 的 zip 内路径**相对载荷根**（`<name>.hpappdir/...` 或 `<name>.nbl`），
+  与本地 `payload/` 的形状一致；`hashes.txt` 必须随清单一起提交，它是下载后唯一的校验依据，
+  **没有 `hashes.txt` 的 `payload_url` 包 `verify` 直接报错**。
+- 下载后哈希不符 → `nb-pkg` 拒绝安装，**一个字节都不写**到设备（`deploy` 先把所有远端包
+  下载 + 校验完，再动设备）。
+- `--offline`（`deploy` / `install` / `bundle`）禁止联网，本地没缓存的远端包直接报错。
+- `verify` 默认不联网，对远端包只报 `WARN`；`verify --fetch` 会真的下载并校验一遍（发布前 / CI 用）。
+- release 资产不存在时地址就是 404：`nb-pkg deploy` 会明确报"下载失败"，不会装错东西。
+  **发 release 是人要做的事**：给 `<name>-<ver>.zip` 打 tag `v<ver>` 并上传到对应仓库。
 ## 命名与去重规则
 
 **1. 受 nb-pkg 管理的包一律以 `nb-` 开头。** 目录名 = `<name>-<version>`，

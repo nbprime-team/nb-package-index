@@ -35,6 +35,7 @@
 
 | 包 | 版本 | 依赖 | 说明 |
 |---|---|---|---|
+| `sanguosha` | 1.0 | `nblua-1.3`, `nbfont-1.0`, `prime-sans-1.0` | 三国杀（**GPL-3.0**，源码在 `nb-sanguosha` 仓库）。索引里只有清单 + `hashes.txt`，载荷从该仓库的 GitHub Releases 下载（`payload_url`） |
 | `nbcode` | 1.0 | `nblua-1.0`, `nbtcc-1.0`, `tcc-rt-1.0`, `superchinese-1.1`, `sc-dict-1.0`, `nbfont-1.0`, `sc-font-1.0`, `nbterm-1.0` | nbCode：C 代码编辑器（源码在 `nb-code` 仓库） |
 | `nb-markdown` | 0.1 | `nmd-1.0` | Markdown 阅读器（源码在 `nb-markdown` 仓库） |
 | `cube3d` | 1.0 | — | 3D 线框立方体，触摸拖动旋转 |
@@ -101,6 +102,9 @@ python3 scripts/sync_payload.py <name> <ver> <src_dir> [appdir]   # 其它应用
 `nb-freetype`（FreeType，FTL）、`nmd`（md4c MIT + HarfBuzz "Old MIT"），
 详见对应源码仓库的 `LICENSE`。
 
-**GPLv3 的 `sanguosha` 不在本索引里**（它单开在 `nb-sanguosha` 仓库）——
-MIT 的索引不收录 GPL 内容。另注意 `packages/res/prime-sans` 的字体是从 HP 固件中
+**GPLv3 的 `sanguosha` 只以链接形式出现**：源码与载荷在 `nb-sanguosha` 仓库，
+本索引里的 `packages/apps/sanguosha/1.0/` 只有 `pkg.cfg`（`license = GPL-3.0`）和
+`hashes.txt`，`payload_url` 指向那个仓库的 release 资产——MIT 的索引不收录、也不
+分发 GPL 内容，但 `nb-pkg deploy . sanguosha` 照样能装（下载 → 校验 → 安装）。
+详见 `LICENSE-POLICY.md` 与 `PACKAGES.md`「大应用与远端载荷」。另注意 `packages/res/prime-sans` 的字体是从 HP 固件中
 提取的（见 `resources/prime-sans/readme.md`），再分发前需确认固件许可。
