@@ -26,7 +26,7 @@
 
    | 资源 | 许可 token |
    |---|---|
-   | GNU Unifont 位图（`nbcode` 字模、`sc-font`） | `GPL-2.0+font-exception`（GPL-2.0+ 字体嵌入例外） |
+   | GNU Unifont 位图（`nbcode` 字模、`sc-font`） | `OFL-1.1`（SIL Open Font License 1.1） |
    | HP Prime 固件里提取的字体（`prime-sans`） | `HP-Prime`（专有；再分发需确认） |
 
 ## 包清单里的 `license` 字段
@@ -34,9 +34,10 @@
 `pkg.cfg` 的 **`license` 必填**，逗号分隔可写多个（原创 + 嵌入资源）：
 
 ```ini
-license = MIT, GPL-2.0+font-exception   # 例：nbcode = 自有 MIT + 嵌入 Unifont
+license = MIT, OFL-1.1                 # 例：nbcode = 自有 MIT + 嵌入 Unifont（OFL）
 ```
 
 白名单在 `nb-pkg` 的 `nb_pkg/manifest.py`（`LICENSES`）：`MIT`、`LGPL-2.1`、`FTL`、
 `GPL-2.0`、`GPL-3.0`、`OFL-1.1`、`GPL-2.0+font-exception`、`HP-Prime`。
+（Unifont 用 `OFL-1.1`。）
 `nb-pkg verify` 会在缺字段或 token 不在白名单时直接报错；`nb-pkg list` 会显示它。
