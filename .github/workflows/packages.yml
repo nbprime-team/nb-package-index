@@ -1,9 +1,17 @@
 # AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+# 索引校验：把 nb-pkg 拉下来，按 .github/profile/CONTRIBUTING.md 的规矩跑
+# `nb-pkg verify`（本地等价命令：python3 ../nb-pkg/nb-pkg verify .）。
 name: packages
 on:
   push:
     branches: [package-format, main]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
