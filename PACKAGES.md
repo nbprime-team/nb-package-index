@@ -18,16 +18,21 @@
 `.nbl` 文件，资源是原文件。运行时不用的东西（`deps.txt`、`src/`、说明）放在
 payload 外面。
 
-**版本可共存**：`<name>/<version>/` 是设备上的目录形状，同一库的 1.0 与 1.2
-可以并存。调用方写 `requires = nmd-1.0`，语义是"同 major、minor ≥ 1.0 的最高
-版本"（模糊匹配）；装好的版本列表由部署工具写在 `<name>/versions`，装载器读它
-来选，不需要枚举目录。
+**版本可共存**：`<name>/<version>/` 是设备上的目录形状，同一库的不同版本可以
+并存。**包版本一律三段 `MAJ.MIN.PATCH`**：`MAJ.MIN` 是 API 版本（版本化头文件
+`include/<lib>/<M>.<m>/` 与 ABI ledger 按精确 minor 冻结），`PATCH` 是完全兼容的
+包修订。调用方写 `requires = nmd-1.0`（API 版本；也可写 `nmd-1.0.2` 表示要求
+PATCH ≥ 2）：默认取同 `MAJ.MIN` 最高的 PATCH，`MIN` 要 `--allow-minor` 显式
+放行，`MAJ` 永不跨越。装好的版本列表由部署工具写在 `<name>/versions`，装载器
+读它来选（同 MAJ.MIN 的 PATCH 取最高；精确族不在时才回退到更高 MIN），不需要
+枚举目录。
 
 **两种后缀，不再混用**：应用映像 `.nbe`（nb executable），模块 `.nbl`（nb
 library）。`.nso` 是历史后缀，装载器仍然认，但新构建不产出。
 
-**应用里不打包库**。`MODULES :=` 只用来生成 `deps.txt`（记录"需要哪个库的哪个
-版本"，从模块头读出来，不是手写）。要发私有库（只给一个应用用）时
+**应用里不打包库**。`MODULES :=` 只用来生成 `deps.txt`：应用包含的版本化头
+`<lib/M.m/...>` 决定 required API（精确 minor），并与构建用的模块二进制交叉
+校验；没有版本化头的老应用退回模块容器头里的 `api_version`。要发私有库（只给一个应用用）时
 `BUNDLE_MODULES=1`，模块会拷进应用目录——装载器先找应用目录，所以私有库
 优先于同名共享库。
 
@@ -78,7 +83,7 @@ description = …
 | `paint` | 触摸绘图板 |
 | `suika` | 合成大西瓜 |
 | `keymon` | 键码标定：按几个键即可确认 `NB_KEY_*` 的实测值 |
-| `scdemo` | 拼音输入法库的示例入口：依赖 `superchinese-1.0` 与 `sc-dict-1.0` |
+| `scdemo` | 拼音输入法库的示例入口：依赖 `superchinese-1.0` 与 `sc-dict-1.0`；应用源码只包含版本化头 `<superchinese/1.0/superchinese.h>` |
 | `scgui` | 拼音输入法 GUI（原版触摸输入逻辑：虚拟键盘/候选/输入框/下拉/符号面板） |
 | `tccdemo` | TCC 演示：编译 C 程序并链接运行时，然后装载执行 |
 | `luademo` | Lua 演示：写脚本文件并运行，显示脚本输出 |

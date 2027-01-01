@@ -19,7 +19,7 @@ ASCII and the GUI's UI strings).
 import struct
 
 HEX = "toolchain/sdk/src/unifont/unifont-17.0.04.hex"
-DICT = "nb-package-index/packages/res/sc-dict/1.0/payload/dict.bin"
+DICT = "nb-package-index/packages/res/sc-dict/1.0.0/payload/dict.bin"
 UI = "nb-package-index/src/apps/scgui/extra_chars.txt"
 
 
@@ -75,7 +75,7 @@ def main():
         else:
             widths.append(16)
             rows.extend((data[2 * i] << 8) | data[2 * i + 1] for i in range(16))
-    with open("../../packages/res/sc-font/1.0/payload/scfont.bin", "wb") as f:
+    with open("../../packages/res/sc-font/1.0.0/payload/scfont.bin", "wb") as f:
         f.write(b"SCF1")
         f.write(struct.pack("<II", len(cps), len(rows)))
         f.write(struct.pack("<%dH" % len(cps), *cps))

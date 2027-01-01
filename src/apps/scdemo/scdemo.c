@@ -1,13 +1,18 @@
-/* scdemo -- example entry for the superchinese library.
+/* scdemo -- superchinese 1.0 API 的示例入口（头文件调用）。
  *
- * 1. load dict.bin from the sc-dict resource package into the arena;
- * 2. open superchinese.nbl through the stable module API;
- * 3. run a few pinyin queries and write the candidates (UTF-8) + consumed
+ * 1. 只包含精确 minor 的版本化头文件 <superchinese/1.0/superchinese.h>：
+ *    模块文件名、API 版本、入口下标都封在头里，应用源码不再出现；
+ * 2. 生命周期显式：nb_open_lib(SC_LIB) -> sc_*() 具名调用 -> sc_close() +
+ *    nb_close_lib()。忘了 nb_close_lib() 也不会泄漏（nb_main 返回时 SDK
+ *    按打开逆序兜底），close 之后再调 wrapper 会被 nb_lib_entry_checked()
+ *    拒绝（返回 SC_E_CLOSED / 0 / 无操作），不会跳进已归还的内存；
+ * 3. load dict.bin from the sc-dict resource package into the arena;
+ * 4. run a few pinyin queries and write the candidates (UTF-8) + consumed
  *    lengths to result.txt, plus a 1000-query timing loop (markers m0/m1).
  */
 #include <nbapp.h>
 #include <nbapp_diag.h>
-#include "sc.h"
+#include <superchinese/1.0/superchinese.h>
 
 #define LOOPS 1000
 
@@ -66,12 +71,7 @@ static const char *const QUERIES[] = {
 
 void nb_main(void)
 {
-    nb_lib lib;
-    unsigned (*ver)(void);
-    int (*open)(const void *, unsigned);
-    void (*close)(void);
-    int (*query)(const char *, sc_cand *, int);
-    const char *(*err)(void);
+    nb_lib_ctx *lib;
     void *df;
     unsigned char *dict;
     int dsize, rc, i, k, j;
@@ -80,29 +80,33 @@ void nb_main(void)
     nb_cls(NB_WHITE);
     nb_text(6, 6, "scdemo", NB_BLACK);
 
-    rc = nb_lib_open_req(&lib, "superchinese.nbl", NBL_VER(1, 0));
-    nb_printf_at(6, 26, NB_BLACK, "module: %d", rc);
-    if (rc != NB_LIB_OK) { nb_delay(4000); return; }
-
-    ver = nb_lib_entry(&lib, 0);
-    open = nb_lib_entry(&lib, 1);
-    close = nb_lib_entry(&lib, 2);
-    query = nb_lib_entry(&lib, 3);
-    err = nb_lib_entry(&lib, 4);
-    if (!ver || !open || !close || !query || !err) { nb_delay(4000); return; }
+    lib = nb_open_lib(SC_LIB);
+    nb_printf_at(6, 26, NB_BLACK, "module: %d", lib != 0);
+    if (!lib) {
+        nb_printf_at(6, 44, NB_RED, "why: %d", nb_lib_last_error());
+        nb_delay(4000);
+        return;
+    }
 
     df = nb_res_open("sc-dict", NBL_VER(1, 0), "dict.bin", "rb");
     nb_printf_at(6, 44, NB_BLACK, "dict: %d", df != 0);
-    if (!df) { nb_delay(4000); return; }
+    if (!df) { nb_close_lib(lib); nb_delay(4000); return; }
     dsize = nb_size(df);
     dict = (unsigned char *)nb_alloc((uint32_t)dsize);
-    if (!dict) { nb_close(df); nb_delay(4000); return; }
-    if (nb_read(df, dict, dsize) != dsize) { nb_close(df); nb_delay(4000); return; }
+    if (!dict) { nb_close(df); nb_close_lib(lib); nb_delay(4000); return; }
+    if (nb_read(df, dict, dsize) != dsize) {
+        nb_close(df); nb_close_lib(lib); nb_delay(4000); return;
+    }
     nb_close(df);
 
-    rc = open(dict, (unsigned)dsize);
+    rc = sc_open(lib, dict, (unsigned)dsize);
     nb_printf_at(6, 62, NB_BLACK, "open: %d", rc);
-    if (rc != 0) { nb_printf_at(6, 80, NB_RED, "err: %.40s", err()); nb_delay(4000); return; }
+    if (rc != 0) {
+        nb_printf_at(6, 80, NB_RED, "err: %.40s", sc_error(lib));
+        nb_close_lib(lib);
+        nb_delay(4000);
+        return;
+    }
 
     rf = nb_open("C:\\DATA\\scdemo\\result.txt", "w");
     if (rf) {
@@ -111,7 +115,7 @@ void nb_main(void)
         w(rf, "open_rc="); wn(rf, 0); w(rf, "\n");
         for (i = 0; i < (int)(sizeof QUERIES / sizeof QUERIES[0]); ++i) {
             sc_cand out[8];
-            int n = query(QUERIES[i], out, 8);
+            int n = sc_query(lib, QUERIES[i], out, 8);
             w(rf, "q "); w(rf, QUERIES[i]); w(rf, ":");
             for (k = 0; k < n; ++k) {
                 w(rf, " ");
@@ -128,7 +132,7 @@ void nb_main(void)
         sc_cand out[8];
         int n = 0;
         for (i = 0; i < LOOPS; ++i)
-            n += query("zhongguo", out, 8);
+            n += sc_query(lib, "zhongguo", out, 8);
         if (rf) { w(rf, "loops="); wn(rf, LOOPS); w(rf, "\ncands_sum="); wn(rf, (unsigned)n); w(rf, "\n"); }
     }
     mark("m1");
@@ -138,7 +142,7 @@ void nb_main(void)
         nb_close(rf);
     }
     nb_printf_at(6, 80, NB_GREEN, "queries ok (%d loops)", LOOPS);
-    close();
-    nb_lib_close(&lib);
+    sc_close(lib);
+    nb_close_lib(lib);
     nb_delay(2000);
 }

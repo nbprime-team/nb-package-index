@@ -19,7 +19,7 @@
    | md4c、HarfBuzz（`nmd`） | MIT / Old MIT |
 
    **GPL 代码不进 MIT 仓库**：三国杀（GPLv3）单独仓库 `nb-sanguosha`。
-   它在索引里**只以链接形式出现**：`packages/apps/sanguosha/1.0/` 只有
+   它在索引里**只以链接形式出现**：`packages/apps/sanguosha/1.0.0/` 只有
    `pkg.cfg`（`license = GPL-3.0`）+ `hashes.txt`，**没有本地 `payload/`**，
    `payload_url` 指向 `nb-sanguosha` 的 GitHub Releases 资产。`nb-pkg deploy . sanguosha`
    会从那里下载、按 `hashes.txt` 校验后安装；索引仓库本身不分发任何 GPL 内容。

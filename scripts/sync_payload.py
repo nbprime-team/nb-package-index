@@ -14,7 +14,7 @@
     python3 scripts/sync_payload.py              # 默认：nbcode（从 ../nb-code）
     python3 scripts/sync_payload.py --build      # 同上，且先 make 源码
     python3 scripts/sync_payload.py name ver src_dir appdir_name
-        例：python3 scripts/sync_payload.py cube3d 1.0 ../toolchain/examples/cube3d cube3d
+        例：python3 scripts/sync_payload.py cube3d 1.0.0 ../toolchain/examples/cube3d cube3d
 
 参数（可选，按位置）：
     name        包名（packages/apps/<name>/）
@@ -43,7 +43,7 @@ NBPkg = os.path.join(ROOT, "..", "nb-pkg", "nb-pkg")
 
 # 已知的外部应用：name -> (version, src_dir, appdir)
 KNOWN = {
-    "nbcode": ("1.0", os.path.join(ROOT, "..", "nb-code"), "nbcode"),
+    "nbcode": ("1.0.0", os.path.join(ROOT, "..", "nb-code"), "nbcode"),
     "nb-markdown": ("0.1", os.path.join(ROOT, "..", "nb-markdown"), "nb-markdown"),
 }
 # nb-markdown 的产物在 build/<app>.hpappdir 但应用名是 nmarkdown，先不默认支持
