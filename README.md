@@ -1,6 +1,6 @@
 # nb-package-index
 
-> ⚠️ **AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）**
+> ⚠️ **AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）**
 
 分发的包与小应用源码。`packages/` 是能直接装进计算器的东西，`src/` 是构建出它们的东西。
 
@@ -24,19 +24,27 @@
 | `scripts/` | 索引维护脚本（图标、示例同步、payload 同步） |
 | `resources/` | 运行时资源（如 Prime Sans 参考副本） |
 
+## 截图
+
+| | |
+|:---:|:---:|
+| ![nbCode](images/nbcode.png) | ![nb-markdown](images/nb-markdown.png) |
+| ![nb-sanguosha](images/nb-sanguosha.png) | ![nbterm](images/nbterm.png) |
+| ![SuperChinese](images/superchinese.png) | |
+
 ## 包清单
 
 | 包 | 版本 | 依赖 | 说明 |
 |---|---|---|---|
 | `sanguosha` | 1.0.0 | `nblua-1.4`, `nbfont-1.0`, `prime-sans-1.0` | 三国杀（**GPL-3.0**，源码在 `nb-sanguosha` 仓库）。索引里只有清单 + `hashes.txt`，载荷从该仓库的 Release 下载（`payload_url`） |
 | `nbcode` | 1.0.0 | `nblua-1.0`, `nbtcc-1.0`, `tcc-rt-1.0`, `superchinese-1.1`, `sc-dict-1.0`, `nbfont-1.0`, `sc-font-1.0`, `nbterm-1.0` | nbCode：C 代码编辑器（源码在 `nb-code` 仓库） |
-| `nb-markdown` | 0.1.0 | `nmd-1.0` | Markdown 阅读器（源码在 `nb-markdown` 仓库） |
+| `nb-markdown` | 0.2.0 | `nmd-1.1` | Markdown + LaTeX 阅读器（源码在 `nb-markdown` 仓库） |
 | `cube3d` | 1.0.0 | — | 3D 线框立方体，触摸拖动旋转 |
 | `graph` | 1.0.0 | — | 函数绘图 |
 | `paint` | 1.0.0 | — | 触摸绘图板 |
 | `suika` | 1.0.0 | — | 合成大西瓜 |
 | `keymon` | 1.0.0 | — | 键码标定 |
-| `nmd` | 1.0.0 | — | nmarkdown 引擎（库） |
+| `nmd` | 1.0.0 / 1.1.0 | — | nmarkdown 引擎（库；1.1 起含 LaTeX 数学） |
 | `nb-freetype` | 1.0.0 | — | FreeType 渲染器（库） |
 | `nbui` | 1.0.0 | — | 控件库（库） |
 | `nblua` | 1.0.0 / 1.3.0 / 1.4.0 | — | Lua 5.4.7 解释器（库） |

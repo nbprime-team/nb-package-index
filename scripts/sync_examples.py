@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）
 """把 examples/<name>/<name>.hpappdir 的构建产物同步进 packages/<name>-1.0/。
 
 用法：先在各示例目录 make，然后 `python3 tools/sync_examples.py`，

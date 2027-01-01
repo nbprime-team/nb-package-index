@@ -1,6 +1,6 @@
 # 包模型（nb-package-index）
 
-> ⚠️ **AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）**
+> ⚠️ **AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）**
 
 仓库分两部分：**分发的包**（`packages/`）与**源码**（`src/`）。
 包目录的形状就是设备上的寻址单位：`packages/<kind>/<name>/<MAJ.MIN.PATCH>/`。
@@ -34,14 +34,14 @@ payload 里只放运行时产物；`deps.txt`、源码、说明放在 payload �
 
 ```ini
 name = nb-markdown
-version = 0.1.0
+version = 0.2.0
 kind = app               # app | lib | res
 license = MIT            # 必填；移植/嵌入资源见 LICENSE-POLICY.md
 payload = payload        # 载荷目录（相对包根）
 entry = nb-markdown.nbe  # app：入口映像，必须在 payload 里
 lib = nmd.nbl            # lib：模块文件，必须在 payload 里（app 不写）
 provides = nb-markdown
-requires = nmd-1.0       # 依赖的库/资源，必须带版本，可多个（空格或逗号分隔）
+requires = nmd-1.1       # 依赖的库/资源，必须带版本，可多个（空格或逗号分隔）
 source = https://github.com/nbprime-team/nb-markdown   # 大应用指向源码仓库
 description = …
 ```

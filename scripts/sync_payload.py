@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）
 """sync_payload.py -- 把源码仓库的构建产物同步进包索引的 payload/。
 
 为什么要有这个脚本
