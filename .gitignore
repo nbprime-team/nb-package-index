@@ -13,6 +13,9 @@
 !packages/*/*.elf
 !packages/*/payload/*.elf
 
+# tcc-rt 的运行时目标文件是交付载荷，必须入库
+!packages/res/tcc-rt/*/payload/*.o
+
 # 由 resources/prime-unifont/fontgen.py 从 unifont-*.hex 生成的字体源（共享一份）
 resources/prime-unifont/unifont_font.c
 resources/prime-unifont/unifont_font.h
