@@ -34,6 +34,12 @@
    | GNU Unifont 位图（`nbcode` 字模、`sc-font`） | `OFL-1.1`（SIL Open Font License 1.1） |
    | HP Prime 固件里提取的字体（`prime-sans`） | `HP-Prime`（专有；再分发需确认） |
 
+## 版本规则（1.0）
+
+详见 `nb-pkg/README.md`：「PATCH 自动取最高、MIN 用 `--allow-minor` 显式放行、
+MAJ 永不跨越」；每个 `MAJ.MIN` 有资源阈值，PATCH 不超阈值，超阈值但 API 不变升 MIN，
+改 API 升 MAJ。`pkg.cfg` 的版本写三段 `MAJ.MIN.PATCH`，已发布版本不可变、打 tag 可追溯。
+
 ## 包清单里的 `license` 字段
 
 `pkg.cfg` 的 **`license` 必填**，逗号分隔可写多个（原创 + 嵌入资源）：
