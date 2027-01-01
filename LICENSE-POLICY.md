@@ -13,7 +13,7 @@
 
    | 来源 | 许可 |
    |---|---|
-   | TinyCC（`nb-lang/tcc`、`prime-tcc`，`nbtcc`、`tcc-rt`） | LGPL-2.1 |
+   | TinyCC（`nb-lang/tcc`，`nbtcc`、`tcc-rt`） | LGPL-2.1 |
    | FreeType（`nb-freetype`） | FTL（或 GPL-2.0） |
    | Lua 5.4、openlibm（`nblua`） | MIT |
    | md4c、HarfBuzz（`nmd`） | MIT / Old MIT |
