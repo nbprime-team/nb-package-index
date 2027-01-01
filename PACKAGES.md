@@ -151,7 +151,11 @@ cd nb-pkg
 | 类型 | 例 | 索引里有什么 | 安装时发生什么 |
 |---|---|---|---|
 | **许可证不兼容**（GPL 等） | `sanguosha`（GPL-3.0） | `pkg.cfg`（`license = GPL-3.0`、`payload_url`）+ `hashes.txt`，**无 `payload/`** | `nb-pkg deploy . sanguosha` → 从 `payload_url` 下载 zip → 解到 `~/.cache/nb-pkg/payloads/sanguosha-1.0/` → 逐文件比 `hashes.txt` → 当普通 app 装上（连同 `requires` 的依赖） |
-| **大型独立仓库应用** | `nbcode`、`nb-markdown` | 本地 `payload/`（与源码仓库 `build/` 逐字节一致，`nb pkg-check` 守着）**+** `pkg.cfg` 里注明 release 资产地址 | 默认走本地 `payload/`（离线可装）。源码仓库发 release 并上传 `<name>-<ver>.zip` 后，在 `pkg.cfg` 加 `payload_url`，`nb-pkg fetch` 就能从 release 取同一份构建 |
+| **大型独立仓库应用** | `nbcode`（已转 `payload_url` → nb-code 的 Release `v1.0`） | 同左：`pkg.cfg`（`payload_url`）+ `hashes.txt`，**无 `payload/`** | 同左（下载 → 校验 → 安装） |
+| **大型独立仓库应用（尚未发 release）** | `nb-markdown` | 本地 `payload/` + `hashes.txt` | 本地安装；源码仓库发 release 后按 `nbcode` 的样子改 `payload_url` 并删掉 `payload/` |
+
+`nb pkg-check`（`sync_payload.py --check`）对两种形态都管：本地 payload 逐字节比 `build/`；
+`payload_url` 包拿 `build/` 比 `hashes.txt`（改了源码就得发新 release 并更新 `hashes.txt`）。
 
 规则：
 

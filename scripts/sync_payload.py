@@ -80,6 +80,30 @@ def tree_equal(a, b):
     return (not diffs), diffs
 
 
+def hashes_match(build_root, hashes_path):
+    """payload_url 包没有本地 payload/：拿 build/ 和 hashes.txt 比。
+
+    hashes.txt 里的路径相对载荷根（`<name>.hpappdir/...`），而 build_root 是
+    那个 .hpappdir 的父目录 —— 所以直接 join 就是文件。返回 (相同?, 差异列表)。
+    """
+    import hashlib
+    diffs = []
+    if not os.path.isfile(hashes_path):
+        return False, ["(缺 hashes.txt)"]
+    for ln in open(hashes_path, encoding="utf-8"):
+        ln = ln.strip()
+        if not ln:
+            continue
+        h, rel = ln.split(None, 1)
+        f = os.path.join(build_root, rel)
+        if not os.path.isfile(f):
+            diffs.append("缺 " + rel)
+            continue
+        if hashlib.sha256(open(f, "rb").read()).hexdigest() != h:
+            diffs.append("不一致 " + rel)
+    return (not diffs), diffs
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("name", nargs="?", default="nbcode")
@@ -119,6 +143,23 @@ def main():
         sys.exit("sync_payload: 没有 %s（先构建源码）" % build)
     if not os.path.isfile(os.path.join(build, appdir + ".hpapp")):
         sys.exit("sync_payload: %s 里没有 %s.hpapp" % (build, appdir))
+
+    cfg = open(os.path.join(pkg_dir, "pkg.cfg"), encoding="utf-8").read()
+    remote = "payload_url" in cfg and not os.path.isdir(dst)
+    if remote:
+        # 远端载荷包（payload_url）：索引里没有 payload/，拿 build/ 和 hashes.txt 比
+        same, diffs = hashes_match(os.path.dirname(build),
+                                   os.path.join(pkg_dir, "hashes.txt"))
+        if same:
+            print("sync_payload: %s-%s 与 hashes.txt 一致（远端载荷）" % (a.name, ver))
+            return 0
+        if a.check:
+            for d in diffs[:20]:
+                print("  DIFF", d)
+            print("sync_payload: 远端包的 hashes.txt 与源码构建不一致")
+            return 1
+        sys.exit("sync_payload: %s 是远端载荷包，hashes.txt 与构建不一致；"
+                 "改了源码要发新 release 并更新 hashes.txt" % a.name)
 
     same, diffs = tree_equal(build, dst) if os.path.isdir(dst) else (False, ["(payload 不存在)"])
     if same:
