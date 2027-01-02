@@ -188,6 +188,74 @@ def test_long_session_with_pin_high():
     print("ok  长会话按正常路径报告，不误报短会话")
 
 
+def test_usb_call_passes_prepare_argument():
+    old = M.SIMULATE
+    M.SIMULATE = False
+    try:
+        dbg = platform_debug()
+        loader = M.CodeLoader(dbg)
+        M.run_session(dbg, loader)
+        usb = [c for c in dbg.calls
+               if c[0] == "call" and c[1] == M.USB_MASS_STORAGE_RUN]
+        assert usb, dbg.calls
+        assert usb[0][2][1] == M.USB_ARG_PREPARE, usb
+        # 显式传 0 时就是老行为
+        dbg2 = platform_debug()
+        M.run_session(dbg2, M.CodeLoader(dbg2), M.USB_ARG_RAW)
+        usb2 = [c for c in dbg2.calls
+                if c[0] == "call" and c[1] == M.USB_MASS_STORAGE_RUN]
+        assert usb2[0][2][1] == M.USB_ARG_RAW, usb2
+        print("ok  默认用 r1=1（先让固件卸载 vfat 卷），也可显式传 r1=0")
+    finally:
+        M.SIMULATE = old
+
+
+def test_short_session_retry_switches_to_raw_argument():
+    old = (M.SIMULATE, M._clock, M._hp, M.run_session)
+    args = []
+    seq = [(10, True, True), (5000, True, True)]
+
+    def fake_run(dbg, loader, arg=M.USB_ARG_PREPARE):
+        args.append(arg)
+        return seq.pop(0) if seq else (5000, True, True)
+
+    hp = FakeHP([0, 0, 1])
+    M.SIMULATE = True
+    M._clock = FakeClock()
+    M._hp = lambda: hp
+    M.run_session = fake_run
+    try:
+        _rc, lines = _capture(M.main)
+    finally:
+        M.SIMULATE, M._clock, M._hp, M.run_session = old
+    assert args == [M.USB_ARG_PREPARE, M.USB_ARG_RAW], args
+    text = "\n".join(lines)
+    assert "已改用兼容参数" in text, lines
+    print("ok  短会话后按键重试会退回 r1=0 兼容参数")
+
+
+def test_clock_out_of_fat_range_warns():
+    class ClockHP:
+        def __init__(self, date, time="120000"):
+            self.date, self.time = date, time
+
+        def eval(self, expr):
+            return self.date if expr == "Date" else self.time
+
+    old = M._hp
+    try:
+        M._hp = lambda: ClockHP("1970.0101")
+        _rc, lines = _capture(M._print_calc_clock)
+        assert any("不在 FAT 可表示" in l for l in lines), lines
+        M._hp = lambda: ClockHP("2027.0102")
+        _rc, lines = _capture(M._print_calc_clock)
+        assert any("计算器日期/时间" in l for l in lines), lines
+        assert not any("不在 FAT 可表示" in l for l in lines), lines
+        print("ok  计算器日期超出 1980–2107 时给出时间戳告警")
+    finally:
+        M._hp = old
+
+
 # ---------------------------------------------------------------------------
 # 回调桩与 cache 同步
 
@@ -447,7 +515,7 @@ def test_main_exits_cleanly_on_on_key():
     old_run = M.run_session
     M.SIMULATE = True
 
-    def raise_interrupt(dbg, loader):
+    def raise_interrupt(dbg, loader, arg=0):
         raise KeyboardInterrupt
 
     M.run_session = raise_interrupt
@@ -469,6 +537,9 @@ if __name__ == "__main__":
     test_keypress_triggers_one_reconnect()
     test_session_end_reports_pin_low_and_short_hint()
     test_long_session_with_pin_high()
+    test_usb_call_passes_prepare_argument()
+    test_short_session_retry_switches_to_raw_argument()
+    test_clock_out_of_fat_range_warns()
     test_loader_cleans_dcache_then_drains_then_invalidates()
     test_loader_cleans_every_line_of_longer_code()
     test_loader_rejects_bad_readback_and_frees()

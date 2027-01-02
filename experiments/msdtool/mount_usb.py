@@ -70,6 +70,18 @@ ADDR_MALLOC = _fw_stub(0x10037)         # 0x307FBF40：固件堆 malloc
 ADDR_FREE = _fw_stub(0x1003A)           # 0x307FBF64：固件堆 free
 
 USB_MASS_STORAGE_RUN = 0x300135AC       # SDKLIB_USBMassStorageRun 的实现
+# 第二个参数 r1（固件里叫 sl）：反汇编 0x30013344 显示它只被当布尔值用一次
+# （0x3001336c: cmp r0,#0; beq），两条路径唯一的区别：
+#   sl = 0 → 直接 0x30070de4(0) 选中 0 号盘，**不**碰固件自己的 vfat 挂载；
+#   sl = 1 → 先跑 0x30013344 的“卷准备”循环：查每个盘的文件系统类型，并对
+#            匹配的卷调用 0x300408e0（→ 0x30047cb0，关闭/卸载该卷的 FAT 实例）。
+# 也就是说 sl=1 才会把固件自己的 vfat 挂载卸掉、把卷干净地交给主机。
+# sl=0（原版 msd 与社区的 USB.hpappdir 都用它）时固件这边还挂着同一个
+# vfat 镜像，主机写盘与固件的 FAT 缓存同时存在 → 主机侧 chkdsk 报
+# “无效的时间戳”/disk 事件 51（I/O 错误）。Upsilon 没有这个问题，因为那是
+# 另一个操作系统，主机的块设备只有一个主人。所以默认传 1，短会话时可回退 0。
+USB_ARG_RAW = 0                         # r1=0：原版行为（固件卷仍挂着）
+USB_ARG_PREPARE = 1                     # r1=1：先卸载固件的 vfat 卷再交给主机
 # 上面函数入口 16 字节；对不上说明不是本工具验证过的固件。
 USB_RUN_SIGNATURE = (0xE92D47F0, 0xE3A07000, 0xE1A04000, 0xE1A0A001)
 
@@ -376,9 +388,10 @@ def _sim_next():
     return (x, None, None)
 
 
-def run_session(dbg, loader):
+def run_session(dbg, loader, arg=USB_ARG_PREPARE):
     """跑一次 USBMassStorageRun（只跑一次！）。
 
+    arg 是固件的第二个参数（sl），见 USB_ARG_PREPARE / USB_ARG_RAW 的注释。
     返回 (时长 ms, 结束时 GPF3 电平, 结束时 GPF5 电平)；电平未知时为 None。
     回调桩分配/校验/刷缓存失败返回 (0, None, None)。
     """
@@ -399,7 +412,7 @@ def run_session(dbg, loader):
     pin3 = pin5 = None
     try:
         try:
-            dbg.call(USB_MASS_STORAGE_RUN, addr | 1, 0)
+            dbg.call(USB_MASS_STORAGE_RUN, addr | 1, arg)
         finally:
             dt = _ms() - t0
             # 趁 GPF3 还是输入，读一次电平（固件自己在输入模式下读同一脚）
@@ -451,6 +464,29 @@ def _wait_key_or_timeout(ms):
     return False
 
 
+def _print_calc_clock():
+    """打印计算器日期/时间；不在 FAT 可表示范围时给出警告（只在设备上）。"""
+    hp = _hp()
+    if hp is None:
+        return
+    try:
+        d = hp.eval("Date")
+        t = hp.eval("Time")
+    except KeyboardInterrupt:
+        raise
+    except Exception:
+        return
+    print("[*] 计算器日期/时间：%s %s" % (d, t))
+    try:
+        year = int(float(d))
+    except Exception:
+        return
+    if year < 1980 or year > 2107:
+        print("[!] 日期年份 %s 不在 FAT 可表示的 1980–2107 内：写入 U 盘的"
+              "目录项时间戳会无效，主机 chkdsk 会报“无效的时间戳”。"
+              "请先在计算器设置里设好日期与时间。" % year)
+
+
 def _pin_text(v):
     if v is None:
         return "未知"
@@ -487,7 +523,9 @@ def main():
     loader = CodeLoader(dbg)
     start = _ms()
     sessions = 0
+    arg = USB_ARG_PREPARE
     try:
+        _print_calc_clock()
         while True:
             if sessions and _ms() - start > MAX_TOTAL_MS:
                 print("[-] 已达总时长上限，退出。")
@@ -498,7 +536,7 @@ def main():
             else:
                 print("[*] 第 %d 次会话：重新挂上 USB..." % sessions)
             try:
-                dt, pin3, pin5 = run_session(dbg, loader)
+                dt, pin3, pin5 = run_session(dbg, loader, arg)
             except KeyboardInterrupt:
                 raise
             except Exception as e:
@@ -512,15 +550,22 @@ def main():
             if pin3 is False:
                 print("[!] GPF3 为低：USB 线/主机侧供电中断，"
                       "或本次会话在初始化阶段就没就绪。")
-            if dt < MIN_SESSION_MS:
+            short = dt < MIN_SESSION_MS
+            if short:
                 print("[!] 本次会话不足 %d ms：很可能 USB 未就绪或刚枚举就断开。"
                       % MIN_SESSION_MS)
+                if arg == USB_ARG_PREPARE:
+                    print("[!] 若主机始终看不到盘符：按任意键会用兼容参数重试"
+                          "（固件不卸载卷，主机可能报 chkdsk 时间戳错误）。")
             print("[?] 按任意键重连（主机将再次看到一次新 U 盘）；ON 退出；"
                   "%d ms 内没有新按键则退出。" % ASK_BEFORE_REARM_MS)
             if not _wait_key_or_timeout(ASK_BEFORE_REARM_MS):
                 print("[-] 未按键，退出（不会再自动重连）。")
                 break
             print("[*] 收到按键，重新连接")
+            if short and arg == USB_ARG_PREPARE:
+                arg = USB_ARG_RAW
+                print("[*] 已改用兼容参数（r1=0）：固件的 vfat 卷保持挂载")
     except KeyboardInterrupt:
         # 设备上的 ON 键会中断 Python 程序；当作“用户要求退出”处理。
         print("[*] 收到 ON（中断），退出。")
