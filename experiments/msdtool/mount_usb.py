@@ -1,36 +1,46 @@
-"""把计算器挂成 U 盘（USB mass storage），连接失败可重试、真连过后不自动重连。
+"""把计算器挂成 U 盘（USB mass storage），每次启动只挂一次，重连由用户按键触发。
 
-本文件只做“让固件的 USB mass storage 功能跑起来”这一件事，但这条路径上有几个
-会直接表现为“时好时坏 / 重启 / 清空内存”的坑，必须按下面的方式处理：
+这条路径上有几个会直接表现为“时好时坏 / 反复掉线 / 主机反复看到新设备”的坑，
+必须按下面的方式处理：
 
 1. **回调桩写完必须 clean D-cache + drain + invalidate I-cache。**
-   桩是写进固件堆再让固件当代码调用的；ARM926 是分开的 D/I cache。
-   只做 `invalidate I` 而不同步把脏的 D-cache 行写回内存时，CPU 取指可能
-   fetch 到旧字节 → 随机指令 → 重启。这里调用 OS ROM 的 clean_line/drain/
-   invalidate_i 三个助手（地址见 toolchain/sdk/include/hp_fwtable.h），
-   并且每次调用前先核对指令字节（不同固件/坏地址会被拒绝，而不是直接 call）。
+   桩是写进固件堆再让固件当代码调用的；ARM926 的 D/I cache 分开。
+   只做 `invalidate I` 时，CPU 取指可能拿到还在脏 D-cache 行里的旧字节 →
+   随机指令 → 重启。这里调用 OS ROM 的 clean_line/drain/invalidate_i 三个
+   助手（地址见 toolchain/sdk/include/hp_fwtable.h），每次调用前核对指令字节。
 
 2. **固件入口地址先校验。**
    `USBMassStorageRun` 和三个 cache 助手的指令字节与 20250915 固件绑定；
    对不上时打印错误并退出，绝不“先 call 再说”。
 
 3. **回调只返回 0，不碰内存。**
-   回调由固件在 USB 上下文里调用；任何内存写都有写坏/写随机地址的风险。
-   4 字节 Thumb 桩 `movs r0,#0; bx lr` 只表示“继续会话”。
+   回调由固件在 USB 上下文里调用；4 字节 Thumb 桩 `movs r0,#0; bx lr`
+   只表示“继续会话”。
 
-4. **异常路径全部清理。**
+4. **绝不自动重连。**
+   每次调用 `USBMassStorageRun` 都会把 USB gadget 重新挂上去，主机看到的就是
+   “拔出 → 插入一个新设备”。所以只要自动重连，主机就会每隔几秒弹一次新 U 盘。
+   现在每次启动只调用一次：会话结束就打印时长并等用户按键，按了才重连，
+   不按就退出。
+
+5. **会话期间把 USB 线检测脚 GPF3 固定为输入（本次主要修复）。**
+   固件主循环（0x30012a3c）读 GPF3 的方式是：先把 GPFCON 里的 GPF3 从
+   EINT 改成输入，**紧接着**读 GPFDAT，再把 GPFCON 恢复成 EINT；循环里每秒
+   做几十万次。而固件自己读同一个脚时会先延时（0x3000d180 在设输入后空转
+   100 次循环才读），说明模式切换后立即读并不可靠。偶发读到低电平就会让
+   `USBMassStorageRun` 以为线被拔了，直接返回 → 主机掉线（之后旧版本还会
+   自动重连 → 新设备反复出现）。
+   所以这里在调用前把 GPF3 固定成输入（之后固件每次“切换”都是同一个值，
+   没有切换开销），会话结束再把原模式恢复。恢复前读一次 GPFDAT，把
+   GPF3/GPF5 的电平打到屏幕上，方便确认到底是不是检测脚变低。
+
+6. **异常路径全部清理。**
    分配的回调桩在正常结束、读回校验失败、异常、ON（KeyboardInterrupt）时
-   都会释放；debug 设备一定关闭。
+   都会释放；GPFCON 一定恢复；debug 设备一定关闭。
 
-5. **ON 是 KeyboardInterrupt。**
+7. **ON 是 KeyboardInterrupt。**
    设备上 ON 不是普通按键位，而是中断正在运行的 Python 程序。这里显式捕获
    KeyboardInterrupt，当作“退出本应用”处理，而不是让 traceback 留在屏幕上。
-
-6. **重连只在“初始化失败”时自动发生。**
-   每次调用 USBMassStorageRun 都会重新挂 USB gadget，主机看到的是新设备插入。
-   会话短于 MIN_SESSION_MS 视为未就绪 → 自动退避重试（有次数和总时长上限）；
-   真正连上过再断开的，不自动重连，等用户按一个**新的**按键（先松开当前键）
-   才重连，否则超时退出。
 """
 try:                                    # 设备上是 ustruct/uio，主机上是 struct/io
     import ustruct as struct
@@ -71,6 +81,14 @@ CLEAN_LINE_SIGNATURE = (0xEE070F3A, 0xE1A0F00E)
 DRAIN_SIGNATURE = (0xE3A00000, 0xEE070F9A, 0xE1A0F00E)
 INVALIDATE_SIGNATURE = (0xE3A00000, 0xEE070F15, 0xE1A0F00E)
 
+# S3C2416 GPIO（只碰 GPF3/GPF5 的模式与电平，见上面第 5 条）
+GPFCON = 0x56000050
+GPFDAT = 0x56000054
+GPF3_MASK = 0x000000C0                  # GPFCON 的 GPF3 两位
+GPF3_PIN = 0x00000008                   # GPFDAT 的 GPF3
+GPF5_PIN = 0x00000020                   # GPFDAT 的 GPF5
+GPF3_INPUT = 0                          # 00=输入 01=输出 10=EINT 11=保留
+
 # 回调桩（Thumb，4 字节）：只返回 0 = "继续会话"，不碰任何内存。
 #
 #     00 20   movs r0, #0
@@ -80,18 +98,16 @@ INVALIDATE_SIGNATURE = (0xE3A00000, 0xEE070F15, 0xE1A0F00E)
 #   r0 = 2  会话开始        返回非 0 会中止会话
 #   r0 = 3  初始化失败/结束
 #   r0 = 4  会话建立
-#   r0 = 0  会话循环（r1 = 上一次是否有主机事务）
-#   r0 = 5  会话结束（r1 = 是否发生过主机事务；本工具的 r1=0 参数下恒为 0）
+#   r0 = 0/1 会话循环（r1 = 上一次的 r0）
+#   r0 = 5  会话结束（r1 = 是否发生过主机事务）
 # 全部返回 0 是唯一安全且符合固件预期的形态。
 STUB = bytes((0x00, 0x20, 0x70, 0x47))
 
 # 测试用：不碰 USB 硬件，用合成时长走一遍控制流。真机上保持 False。
 SIMULATE = False
-SIM_SESSIONS = []
+SIM_SESSIONS = []                       # 每项是时长 ms，或 (时长, GPF3, GPF5)
 
-MIN_SESSION_MS = 500                    # 短于这个时长 = USB 未就绪（没真正连上）
-RETRY_MS = 800                          # 未就绪时的退避
-MAX_QUICK_RETRIES = 5                   # 连续“未就绪”重试次数上限
+MIN_SESSION_MS = 500                    # 短于这个时长 = USB 未就绪/刚枚举就断开
 MAX_TOTAL_MS = 10 * 60 * 1000           # 总时长上限：绝不把机器卡死
 ASK_BEFORE_REARM_MS = 8000              # 会话结束后等用户按键的时间
 KEY_RELEASE_MS = 1500                   # 会话结束后等按键松开的窗口
@@ -219,6 +235,10 @@ def _words(dbg, addr, count):
     return struct.unpack("<" + "I" * count, data)
 
 
+def _word(dbg, addr):
+    return struct.unpack("<I", dbg.read_mem(addr, 4))[0]
+
+
 def check_platform(dbg):
     """校验本工具依赖的固件入口。任何一项对不上都返回 False（拒绝调用）。"""
     try:
@@ -300,6 +320,98 @@ class CodeLoader:
             self.free(addr)
 
 
+# ---------------------------------------------------------------------------
+# USB 线检测脚（GPF3）稳定化与诊断
+
+def _gpf3_mode_name(mode):
+    try:
+        return {0: "输入", 1: "输出", 2: "EINT", 3: "保留"}.get(int(mode), "?")
+    except Exception:
+        return "?"
+
+
+def _fix_cable_pin(dbg):
+    """把 GPF3 固定为输入，返回 (原 GPFCON, 原模式)；读失败返回 (None, None)。"""
+    try:
+        con = _word(dbg, GPFCON)
+    except Exception:
+        return None, None
+    mode = (con & GPF3_MASK) >> 6
+    if mode == GPF3_INPUT:
+        return None, mode
+    try:
+        dbg.write_mem(GPFCON, (con & ~GPF3_MASK) | (GPF3_INPUT << 6))
+    except Exception:
+        # 写失败也返回 con：结束时再恢复一次（幂等），不会更糟
+        pass
+    return con, mode
+
+
+def _restore_cable_pin(dbg, saved_con):
+    """只恢复 GPF3 的模式位，不覆盖别的线程对其它引脚的改动。"""
+    if saved_con is None:
+        return
+    try:
+        cur = _word(dbg, GPFCON)
+        new = (cur & ~GPF3_MASK) | (saved_con & GPF3_MASK)
+        if new != cur:
+            dbg.write_mem(GPFCON, new)
+    except Exception:
+        pass
+
+
+def _read_pins(dbg):
+    """GPF3、GPF5 的当前电平；GPF3 此时已是输入。失败返回 (None, None)。"""
+    try:
+        dat = _word(dbg, GPFDAT)
+        return bool(dat & GPF3_PIN), bool(dat & GPF5_PIN)
+    except Exception:
+        return None, None
+
+
+def _sim_next():
+    x = SIM_SESSIONS.pop(0) if SIM_SESSIONS else MIN_SESSION_MS
+    if isinstance(x, tuple):
+        return x
+    return (x, None, None)
+
+
+def run_session(dbg, loader):
+    """跑一次 USBMassStorageRun（只跑一次！）。
+
+    返回 (时长 ms, 结束时 GPF3 电平, 结束时 GPF5 电平)；电平未知时为 None。
+    回调桩分配/校验/刷缓存失败返回 (0, None, None)。
+    """
+    if SIMULATE:
+        return _sim_next()
+    addr = loader.load(STUB)
+    if addr is None:
+        print("[-] 回调桩分配/校验/刷缓存失败")
+        return (0, None, None)
+
+    saved, mode = _fix_cable_pin(dbg)
+    if mode is not None:
+        print("[*] GPF3 线检测脚启动前=%s%s"
+              % (_gpf3_mode_name(mode),
+                 "" if mode == GPF3_INPUT else "，会话期间固定为输入"))
+
+    t0 = _ms()
+    pin3 = pin5 = None
+    try:
+        try:
+            dbg.call(USB_MASS_STORAGE_RUN, addr | 1, 0)
+        finally:
+            dt = _ms() - t0
+            # 趁 GPF3 还是输入，读一次电平（固件自己在输入模式下读同一脚）
+            pin3, pin5 = _read_pins(dbg)
+            _restore_cable_pin(dbg, saved)
+            loader.free(addr)
+    finally:
+        # 保证即使上面的清理里抛异常，GPF3 的模式也一定恢复
+        _restore_cable_pin(dbg, saved)
+    return (dt, pin3, pin5)
+
+
 def _wait_key_or_timeout(ms):
     """等一个**新的**按键（任意键返回 True），超时或失败返回 False。
 
@@ -339,22 +451,10 @@ def _wait_key_or_timeout(ms):
     return False
 
 
-def run_session(dbg, loader):
-    """跑一次 USBMassStorageRun，返回本次会话时长（ms）；回调桩失败返回 0。"""
-    if SIMULATE:
-        return SIM_SESSIONS.pop(0) if SIM_SESSIONS else MIN_SESSION_MS
-    addr = loader.load(STUB)
-    if addr is None:
-        print("[-] 回调桩分配/校验/刷缓存失败")
-        return 0
-    t0 = _ms()
-    try:
-        dbg.call(USB_MASS_STORAGE_RUN, addr | 1, 0)
-    finally:
-        # 先释放回调桩：即使下面的时钟读取抛异常，桩也不能泄漏。
-        loader.free(addr)
-        dt = _ms() - t0
-    return dt
+def _pin_text(v):
+    if v is None:
+        return "未知"
+    return "高" if v else "低"
 
 
 def main():
@@ -386,42 +486,41 @@ def main():
 
     loader = CodeLoader(dbg)
     start = _ms()
-    quick = 0
     sessions = 0
     try:
         while True:
-            print("[*] 等待 USB 会话（请先插线 / 主机侧打开盘符）...")
+            if sessions and _ms() - start > MAX_TOTAL_MS:
+                print("[-] 已达总时长上限，退出。")
+                break
+            sessions += 1
+            if sessions == 1:
+                print("[*] 等待 USB 会话（先插线；按 ON 退出）...")
+            else:
+                print("[*] 第 %d 次会话：重新挂上 USB..." % sessions)
             try:
-                dt = run_session(dbg, loader)
+                dt, pin3, pin5 = run_session(dbg, loader)
             except KeyboardInterrupt:
                 raise
             except Exception as e:
                 print("[-] 会话异常：%s" % e)
                 break
-            sessions += 1
+
+            print("[*] 会话结束：%d ms" % dt)
+            if pin3 is not None or pin5 is not None:
+                print("[*] 结束时线检测脚：GPF3=%s GPF5=%s"
+                      % (_pin_text(pin3), _pin_text(pin5)))
+            if pin3 is False:
+                print("[!] GPF3 为低：USB 线/主机侧供电中断，"
+                      "或本次会话在初始化阶段就没就绪。")
             if dt < MIN_SESSION_MS:
-                # 初始化失败：主机根本没看到设备，重试不会造成“反复插拔”
-                quick += 1
-                print("[!] USB 未就绪（%d ms），%d ms 后重试（%d/%d）"
-                      % (dt, RETRY_MS, quick, MAX_QUICK_RETRIES))
-                if quick >= MAX_QUICK_RETRIES:
-                    print("[-] 连续 %d 次未就绪：查线材/端口/主机，退出。" % quick)
-                    break
-            else:
-                # 真连过又断了。再自动重连，主机就会看到“新设备插入”，
-                # 所以交给用户决定。
-                quick = 0
-                print("[*] 会话结束：%d ms" % dt)
-                print("[?] 按任意键立刻重连，否则 %d ms 后退出"
-                      % ASK_BEFORE_REARM_MS)
-                if not _wait_key_or_timeout(ASK_BEFORE_REARM_MS):
-                    print("[-] 未按键，退出（避免主机反复识别到新设备）")
-                    break
-                print("[*] 收到按键，重新连接")
-            if _ms() - start > MAX_TOTAL_MS:
-                print("[-] 已达总时长上限，退出。")
+                print("[!] 本次会话不足 %d ms：很可能 USB 未就绪或刚枚举就断开。"
+                      % MIN_SESSION_MS)
+            print("[?] 按任意键重连（主机将再次看到一次新 U 盘）；ON 退出；"
+                  "%d ms 内没有新按键则退出。" % ASK_BEFORE_REARM_MS)
+            if not _wait_key_or_timeout(ASK_BEFORE_REARM_MS):
+                print("[-] 未按键，退出（不会再自动重连）。")
                 break
-            _sleep_ms(RETRY_MS)
+            print("[*] 收到按键，重新连接")
     except KeyboardInterrupt:
         # 设备上的 ON 键会中断 Python 程序；当作“用户要求退出”处理。
         print("[*] 收到 ON（中断），退出。")
